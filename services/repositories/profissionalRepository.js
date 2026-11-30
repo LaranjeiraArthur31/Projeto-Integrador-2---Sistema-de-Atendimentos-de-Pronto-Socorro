@@ -53,17 +53,12 @@ export function criarProfissionalRepository(pool) {
 }
 
 // Confere, dentro da transação, que o id (vindo da sessão) é de um profissional
-// ativo do cargo esperado. Sem id, usa o primeiro ativo do cargo.
+// ativo do cargo esperado.
 export async function idProfissionalAtivo(cliente, id, cargo) {
-  const temId = id !== undefined && id !== null && id !== '';
-  const { rows } = await cliente.query(`
-    SELECT id_profissional FROM profissional
-     WHERE ativo = TRUE AND cargo = $1 ${temId ? 'AND id_profissional = $2' : ''}
-     ORDER BY id_profissional LIMIT 1
-  `, temId ? [cargo, id] : [cargo]);
-  if (rows.length) return rows[0].id_profissional;
-  const perfil = PERFIL_POR_CARGO[cargo];
-  throw dadosInvalidos(temId
-    ? `Selecione um profissional ativo com perfil "${perfil}"`
-    : `Cadastre um profissional ativo com perfil "${perfil}" antes de continuar`);
+  const { rows } = await cliente.query(
+    'SELECT id_profissional FROM profissional WHERE ativo = TRUE AND cargo = $1 AND id_profissional = $2',
+    [cargo, id]
+  );
+  if (!rows.length) throw dadosInvalidos(`Selecione um profissional ativo com perfil "${PERFIL_POR_CARGO[cargo]}"`);
+  return rows[0].id_profissional;
 }
