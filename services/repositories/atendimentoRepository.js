@@ -6,7 +6,7 @@ import { salvarPacientePorCpf, atualizarPaciente } from './pacienteRepository.js
 import { idProfissionalAtivo } from './profissionalRepository.js';
 import { naoEncontrado } from '../utils/erros.js';
 import { STATUS_BANCO_PARA_TELA } from '../utils/constantes.js';
-import { pacienteParaColunas, validarPaciente, validarTriagem } from '../utils/validacoes.js';
+import { pacienteParaColunas, validarConsulta, validarPaciente, validarTriagem } from '../utils/validacoes.js';
 import {
   garantirAlteravel, garantirConsultaPermitida, garantirMedicacoesNaAlta,
   garantirTriagemPermitida, statusParaBanco, erroCancelamentoFinalizado
@@ -163,7 +163,7 @@ export function criarAtendimentoRepository(pool) {
       garantirMedicacoesNaAlta(statusBanco, dados.medico.medicacoes);
       await alterarStatus(cliente, atendimento.dbId, statusBanco);
       const idConferido = await idProfissionalAtivo(cliente, idMedico, 'Medico');
-      const { medicacoes, diagnostico, observacoes } = dados.medico;
+      const { medicacoes, diagnostico, observacoes } = validarConsulta(dados.medico);
       await cliente.query(`
         INSERT INTO atendimento_medico
           (id_atendimento, id_medico, medicacoes_prescritas, diagnostico, observacoes)
@@ -171,7 +171,7 @@ export function criarAtendimentoRepository(pool) {
         ON CONFLICT (id_atendimento) DO UPDATE SET id_medico = EXCLUDED.id_medico,
           medicacoes_prescritas = EXCLUDED.medicacoes_prescritas,
           diagnostico = EXCLUDED.diagnostico, observacoes = EXCLUDED.observacoes
-      `, [atendimento.dbId, idConferido, medicacoes ?? null, diagnostico ?? null, observacoes ?? null]);
+      `, [atendimento.dbId, idConferido, medicacoes, diagnostico, observacoes]);
       if (statusBanco === 'FINALIZADO') {
         // COALESCE mantém o horário da primeira alta se a consulta for salva de novo.
         await cliente.query(`

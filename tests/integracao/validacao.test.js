@@ -138,12 +138,14 @@ test('paciente: listas e objetos em campos de texto são recusados', opcoes, asy
   assert.equal(rows[0].n, 0, 'nenhum texto com formato de lista/JSON deveria ter sido gravado');
 });
 
-test('paciente: número em campo de texto é recusado', proposta(
-  'hoje { "nome": 123 } é gravado como "123"; sugestão: exigir texto nos campos do paciente'
-), async (t) => {
+test('paciente: número em campo de texto é recusado', opcoes, async (t) => {
   const amb = await ambienteDoTeste(t);
   const recepcao = await amb.recepcao();
-  esperarStatus(await recepcao.post('/atendimentos', dadosPaciente({ nome: 123 })), 400, 'nome numérico');
+  for (const campo of ['nome', 'rg', 'mae', 'pai', 'telefone', 'endereco']) {
+    esperarStatus(await recepcao.post('/atendimentos', dadosPaciente({ [campo]: 123 })), 400, `${campo} numérico`);
+  }
+  esperarStatus(await recepcao.put('/atendimentos/AT0001', { nome: 123 }), 400, 'edição com nome numérico');
+  assert.equal(await contar(amb, 'atendimento'), 6, 'nenhum atendimento deveria ter sido criado');
 });
 
 const MSG_CPF = 'CPF inválido: informe 11 dígitos, com ou sem máscara (ex.: 123.456.789-00)';
@@ -348,6 +350,14 @@ async function consulta(amb, extra) {
   const medico = await amb.medico();
   return medico.put('/atendimentos/AT0001', { status: 'confirmado', medico: dadosMedico(extra) });
 }
+
+test('triagem e consulta: número em campo de texto é recusado', opcoes, async (t) => {
+  const amb = await ambienteDoTeste(t);
+  esperarStatus(await triagem(amb, { queixas: 123 }), 400, 'queixa numérica');
+  for (const campo of ['medicacoes', 'diagnostico', 'observacoes']) {
+    esperarStatus(await consulta(amb, { [campo]: 123 }), 400, `${campo} numérico`);
+  }
+});
 
 test('médico: diagnóstico e observações são opcionais', opcoes, async (t) => {
   const amb = await ambienteDoTeste(t);

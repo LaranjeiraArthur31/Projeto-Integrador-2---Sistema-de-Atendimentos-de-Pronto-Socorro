@@ -29,11 +29,11 @@ const ehObjeto = (valor) => Boolean(valor) && typeof valor === 'object' && !Arra
 
 // ---------- Regras genéricas ----------
 
-// Listas e objetos não são valores de coluna (o pg gravaria ["Ana"] como "{Ana}").
-function recusarValoresCompostos(dados) {
-  for (const [campo, valor] of Object.entries(dados)) {
-    if (valor !== null && typeof valor === 'object') throw dadosInvalidos(`Valor inválido para ${campo}`);
-  }
+// Campo de texto só aceita texto (o pg gravaria 123 como "123" e ["Ana"] como "{Ana}").
+// O CPF fica de fora porque normalizarCpf já o recusa, com mensagem própria.
+function exigirTexto(dados) {
+  const invalido = Object.keys(dados).find((campo) => campo !== 'cpf' && typeof (dados[campo] ?? '') !== 'string');
+  if (invalido) throw dadosInvalidos(`Valor inválido para ${invalido}`);
 }
 
 function exigirCampos(dados, obrigatorios) {
@@ -94,7 +94,7 @@ export function pacienteParaColunas(dados) {
 // Valida o paciente completo (colunas do banco). Nascimento e CPF só têm o formato
 // conferido quando vieram nesta requisição: dado antigo não trava a edição.
 export function validarPaciente(paciente, enviados) {
-  recusarValoresCompostos(paciente);
+  exigirTexto(paciente);
   exigirCampos(paciente, OBRIGATORIOS_PACIENTE);
   exigirOpcao('sexo', paciente.sexo, ['M', 'F']);
   if (Object.hasOwn(enviados, 'nascimento')) validarNascimento(paciente.data_nascimento);
@@ -148,9 +148,19 @@ export function validarTriagem(triagem) {
     classificacao_manchester: typeof triagem.classificacao === 'string'
       ? triagem.classificacao.toUpperCase() : triagem.classificacao
   };
-  recusarValoresCompostos(colunas);
+  exigirTexto({ queixa_principal: colunas.queixa_principal });
   exigirCampos(colunas, ['queixa_principal', 'classificacao_manchester']);
   exigirOpcao('classificacao_manchester', colunas.classificacao_manchester, CLASSIFICACOES_MANCHESTER);
+  return colunas;
+}
+
+// ---------- Consulta médica ----------
+
+// Os três campos são texto e podem faltar; a exigência de medicações na alta está em
+// regrasAtendimento.
+export function validarConsulta({ medicacoes = null, diagnostico = null, observacoes = null }) {
+  const colunas = { medicacoes, diagnostico, observacoes };
+  exigirTexto(colunas);
   return colunas;
 }
 
@@ -187,7 +197,7 @@ export function validarCadastroProfissional(corpo) {
   }
   const dados = Object.fromEntries(CAMPOS_CADASTRO.filter((campo) => Object.hasOwn(corpo, campo))
     .map((campo) => [campo, corpo[campo]]));
-  recusarValoresCompostos(dados);
+  exigirTexto(dados);
   exigirCampos(dados, OBRIGATORIOS_CADASTRO);
   exigirOpcao('cargo', dados.cargo, CARGOS);
   dados.cpf = normalizarCpf(dados.cpf);

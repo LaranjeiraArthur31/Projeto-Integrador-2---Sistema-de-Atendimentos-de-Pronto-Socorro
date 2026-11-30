@@ -14,6 +14,13 @@ function cadastro(extra = {}) {
   };
 }
 
+test('cadastro: número em campo de texto é recusado com 400', opcoes, async (t) => {
+  const amb = await ambienteDoTeste(t);
+  for (const campo of ['nome_completo', 'registro_conselho', 'especialidade']) {
+    esperarStatus(await amb.cliente().post('/auth/cadastro', cadastro({ [campo]: 123 })), 400, `${campo} numérico`);
+  }
+});
+
 // ---------- Registro no conselho (CRM/COREN) ----------
 
 test('Médico sem registro no conselho é recusado com 400', opcoes, async (t) => {
