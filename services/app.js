@@ -29,5 +29,3 @@ export function createApp(repositorio) {
 
   return app;
 }
-
-export default createApp;

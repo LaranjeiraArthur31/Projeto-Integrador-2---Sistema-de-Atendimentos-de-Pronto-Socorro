@@ -1,6 +1,6 @@
 // Ponto de entrada (npm start): lê o .env, abre o pool do PostgreSQL, confere o
 // banco e só então liga o servidor. A montagem das rotas fica em app.js.
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
@@ -14,7 +14,7 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 pg.types.setTypeParser(1082, (value) => value);
 
 const dbConfig = lerConfigBanco();
-export const db = new pg.Pool({
+const db = new pg.Pool({
   ...dbConfig,
   max: 10,
   idleTimeoutMillis: 30_000,
@@ -27,9 +27,6 @@ db.on('error', (error) => {
 const app = createApp(criarRepositorios(db));
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
-const isMainModule = process.argv[1]
-  ? import.meta.url === pathToFileURL(process.argv[1]).href
-  : false;
 
 async function iniciar() {
   // Verifica o banco antes de abrir a porta, com mensagem curta em vez de stack trace.
@@ -60,7 +57,4 @@ async function iniciar() {
   });
 }
 
-if (isMainModule) iniciar();
-
-export { app, createApp };
-export default app;
+iniciar();
