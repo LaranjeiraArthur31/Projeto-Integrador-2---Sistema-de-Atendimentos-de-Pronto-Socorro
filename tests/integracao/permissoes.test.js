@@ -19,116 +19,48 @@ async function clientes(amb) {
   };
 }
 
-// /pacientes: só a recepção acessa (GET 200, POST 201, PUT 200, DELETE 204);
-// os outros recebem 403; sem login, 401.
-const RECURSOS = {
-  pacientes: {
-    dono: 'Recepcionista',
-    novo: () => pacienteDireto(),
-    alteracao: { telefone: '(19) 3333-0000' }
-  }
-};
-
-// /triagens e /atendimentos-medicos: somente leitura para o cargo dono; a gravação
-// passa obrigatoriamente por PUT /atendimentos/:codigo, que confere o fluxo.
-const SOMENTE_LEITURA = {
+// As antigas rotas genéricas de tabela (/pacientes, /triagens, /atendimentos-medicos,
+// /profissionais) foram removidas: paciente, triagem e consulta só são gravados por
+// /atendimentos, que confere o fluxo; o profissional só pelo /auth/cadastro.
+const ROTAS_REMOVIDAS = {
+  pacientes: { tabela: 'paciente', novo: () => pacienteDireto(), alteracao: { telefone: '(19) 3333-0000' } },
   triagens: {
     tabela: 'triagem',
-    dono: 'Enfermeiro',
     novo: () => ({ id_atendimento: 6, queixa_principal: 'Teste de permissão', classificacao_manchester: 'VERDE' }),
     alteracao: { queixa_principal: 'Alterada' }
   },
   'atendimentos-medicos': {
     tabela: 'atendimento_medico',
-    dono: 'Medico',
     novo: () => ({ id_atendimento: 1, diagnostico: 'Teste de permissão' }),
     alteracao: { diagnostico: 'Alterado' }
+  },
+  profissionais: {
+    tabela: 'profissional',
+    novo: () => ({ nome_completo: 'X', cargo: 'Medico' }),
+    alteracao: { cargo: 'Medico', ativo: true }
   }
 };
 
-for (const [recurso, config] of Object.entries(RECURSOS)) {
-  test(`/${recurso}: ${config.dono} tem acesso total; os outros cargos recebem 403; sem login, 401`, opcoes, async (t) => {
-    const amb = await ambienteDoTeste(t);
-    const c = await clientes(amb);
-
-    // Cargos sem permissão e anônimo: nenhum método passa, nada é gravado.
-    for (const quem of ['Anonimo', ...CARGOS.filter((cargo) => cargo !== config.dono)]) {
-      const esperado = quem === 'Anonimo' ? 401 : 403;
-      const cliente = c[quem];
-      esperarStatus(await cliente.get(`/${recurso}`), esperado, `${quem} GET /${recurso}`);
-      esperarStatus(await cliente.get(`/${recurso}/1`), esperado, `${quem} GET /${recurso}/1`);
-      esperarStatus(await cliente.post(`/${recurso}`, config.novo()), esperado, `${quem} POST /${recurso}`);
-      esperarStatus(await cliente.put(`/${recurso}/1`, config.alteracao), esperado, `${quem} PUT /${recurso}/1`);
-      esperarStatus(await cliente.delete(`/${recurso}/1`), esperado, `${quem} DELETE /${recurso}/1`);
-    }
-
-    // Cargo dono: ciclo completo.
-    const dono = c[config.dono];
-    esperarStatus(await dono.get(`/${recurso}`), 200, `${config.dono} GET /${recurso}`);
-    const criado = esperarStatus(await dono.post(`/${recurso}`, config.novo()), 201, `${config.dono} POST /${recurso}`).dados;
-    const id = Object.values(criado)[0];
-    esperarStatus(await dono.get(`/${recurso}/${id}`), 200, `${config.dono} GET /${recurso}/${id}`);
-    esperarStatus(await dono.put(`/${recurso}/${id}`, config.alteracao), 200, `${config.dono} PUT /${recurso}/${id}`);
-    esperarStatus(await dono.delete(`/${recurso}/${id}`), 204, `${config.dono} DELETE /${recurso}/${id}`);
-    esperarStatus(await dono.get(`/${recurso}/${id}`), 404, `${config.dono} GET /${recurso}/${id} após apagar`);
-    esperarStatus(await dono.delete(`/${recurso}/${id}`), 404, `${config.dono} DELETE repetido`);
-  });
-}
-
-for (const [recurso, config] of Object.entries(SOMENTE_LEITURA)) {
-  test(`/${recurso}: ${config.dono} só lê (POST/PUT/DELETE devolvem 405); os outros cargos recebem 403; sem login, 401`, opcoes, async (t) => {
+for (const [recurso, config] of Object.entries(ROTAS_REMOVIDAS)) {
+  test(`/${recurso}: rota genérica removida; nenhum cargo (nem anônimo) lê ou grava por ela`, opcoes, async (t) => {
     const amb = await ambienteDoTeste(t);
     const c = await clientes(amb);
     const fotografia = async () => (await amb.query(`SELECT * FROM ${config.tabela} ORDER BY 1`)).rows;
     const antes = await fotografia();
     assert.ok(antes.length > 0, `os dados de demonstração deveriam ter registros em ${config.tabela}`);
 
-    for (const quem of ['Anonimo', ...CARGOS.filter((cargo) => cargo !== config.dono)]) {
-      const esperado = quem === 'Anonimo' ? 401 : 403;
+    for (const quem of ['Anonimo', ...CARGOS]) {
       const cliente = c[quem];
-      esperarStatus(await cliente.get(`/${recurso}`), esperado, `${quem} GET /${recurso}`);
-      esperarStatus(await cliente.post(`/${recurso}`, config.novo()), esperado, `${quem} POST /${recurso}`);
-      esperarStatus(await cliente.put(`/${recurso}/1`, config.alteracao), esperado, `${quem} PUT /${recurso}/1`);
-      esperarStatus(await cliente.delete(`/${recurso}/1`), esperado, `${quem} DELETE /${recurso}/1`);
-    }
-
-    const dono = c[config.dono];
-    const lista = esperarStatus(await dono.get(`/${recurso}`), 200, `${config.dono} GET /${recurso}`).dados;
-    assert.equal(lista.length, antes.length, 'a listagem deveria trazer todos os registros');
-    esperarStatus(await dono.get(`/${recurso}/1`), 200, `${config.dono} GET /${recurso}/1`);
-    esperarStatus(await dono.get(`/${recurso}/999`), 404, `${config.dono} GET /${recurso}/999`);
-    for (const [metodo, caminho, corpo] of [
-      ['post', `/${recurso}`, config.novo()], ['put', `/${recurso}/1`, config.alteracao],
-      ['delete', `/${recurso}/1`], ['delete', `/${recurso}/999`], ['post', `/${recurso}/1`, config.novo()],
-      ['put', `/${recurso}`, config.alteracao], ['delete', `/${recurso}`]
-    ]) {
-      const resposta = esperarStatus(await dono[metodo](caminho, corpo), 405, `${config.dono} ${metodo.toUpperCase()} ${caminho}`);
-      assert.match(resposta.erro, /^Somente leitura: registre .* pela tela/, 'a mensagem deveria explicar onde gravar');
-      assert.equal(resposta.headers.get('allow'), 'GET, HEAD');
+      for (const [metodo, caminho, corpo] of [
+        ['get', `/${recurso}`], ['get', `/${recurso}/1`], ['post', `/${recurso}`, config.novo()],
+        ['put', `/${recurso}/1`, config.alteracao], ['delete', `/${recurso}/1`]
+      ]) {
+        esperarStatus(await cliente[metodo](caminho, corpo), 404, `${quem} ${metodo.toUpperCase()} ${caminho}`);
+      }
     }
     assert.deepEqual(await fotografia(), antes, `nada em ${config.tabela} pode ter mudado`);
   });
 }
-
-test('/profissionais: cada cargo vê só o próprio cadastro e não cria, altera ou apaga ninguém', opcoes, async (t) => {
-  const amb = await ambienteDoTeste(t);
-  const c = await clientes(amb);
-  esperarStatus(await c.Anonimo.get('/profissionais'), 401, 'anônimo GET /profissionais');
-  esperarStatus(await c.Anonimo.post('/profissionais', {}), 401, 'anônimo POST /profissionais');
-  for (const cargo of CARGOS) {
-    const { id } = USUARIOS[cargo];
-    const lista = esperarStatus(await c[cargo].get('/profissionais'), 200, `${cargo} GET /profissionais`).dados;
-    assert.deepEqual(lista.map((p) => p.id_profissional), [id], `${cargo} deveria ver apenas a si mesmo`);
-    esperarStatus(await c[cargo].get(`/profissionais/${id}`), 200, `${cargo} GET o próprio cadastro`);
-    const outro = id === 1 ? 2 : 1;
-    esperarStatus(await c[cargo].get(`/profissionais/${outro}`), 403, `${cargo} GET cadastro de outro`);
-    esperarStatus(await c[cargo].post('/profissionais', { nome_completo: 'X', cargo: 'Medico' }), 403, `${cargo} POST /profissionais`);
-    esperarStatus(await c[cargo].put(`/profissionais/${id}`, { cargo: 'Medico', ativo: true }), 403, `${cargo} PUT o próprio cadastro`);
-    esperarStatus(await c[cargo].delete(`/profissionais/${outro}`), 403, `${cargo} DELETE /profissionais`);
-  }
-  const { rows } = await amb.query('SELECT id_profissional, cargo, ativo FROM profissional ORDER BY 1');
-  assert.deepEqual(rows.map((r) => r.cargo), ['Recepcionista', 'Enfermeiro', 'Medico'], 'nenhum cargo pode ter mudado');
-});
 
 test('/atendimentos: listar e consultar exigem login; criar e cancelar são só da recepção', opcoes, async (t) => {
   const amb = await ambienteDoTeste(t);

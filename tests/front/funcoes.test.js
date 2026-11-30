@@ -63,8 +63,8 @@ test('MANCHESTER_ORDEM segue a ordem de gravidade do banco e todas as cores têm
 test('STATUS_LABEL tem rótulo para todos os status que a API devolve', () => {
   const { executar } = carregarPagina(null);
   const rotulos = executar('STATUS_LABEL');
-  const repositorio = readFileSync(new URL('../../services/repository.js', import.meta.url), 'utf8');
-  const bloco = repositorio.match(/UI_TO_DB_STATUS = \{([\s\S]*?)\};/)[1];
+  const constantes = readFileSync(new URL('../../services/utils/constantes.js', import.meta.url), 'utf8');
+  const bloco = constantes.match(/STATUS_TELA_PARA_BANCO = \{([\s\S]*?)\};/)[1];
   const status = [...bloco.matchAll(/'?([\w-]+)'?\s*:/g)].map((m) => m[1]);
   assert.ok(status.length >= 5, 'não foi possível ler os status da API');
   for (const s of status) assert.ok(rotulos[s], `falta o rótulo do status "${s}"`);

@@ -47,12 +47,15 @@ test('injeção de SQL nos parâmetros da URL devolve erro tratado e não altera
   esperarStatus(await recepcao.delete(`/atendimentos/${codigo}`), 404, 'DELETE com injeção no código');
   esperarStatus(await recepcao.delete(`/atendimentos/${encodeURIComponent("' OR '1'='1")}`), 404, 'DELETE com OR 1=1');
   for (const id of ['1%20OR%201%3D1', "1'%3B%20DROP%20TABLE%20paciente%3B--", '1;DELETE']) {
-    const resposta = await recepcao.get(`/pacientes/${id}`);
-    esperarStatus(resposta, 400, `GET /pacientes/${decodeURIComponent(id)}`);
-    assert.equal(resposta.erro, 'Dados inválidos ou campos obrigatórios ausentes', 'a resposta não pode expor detalhes do banco');
+    // Código inexistente no /atendimentos: 404 com mensagem própria, sem detalhes do banco.
+    const resposta = await recepcao.get(`/atendimentos/${id}`);
+    esperarStatus(resposta, 404, `GET /atendimentos/${decodeURIComponent(id)}`);
+    assert.equal(resposta.erro, 'Atendimento não encontrado', 'a resposta não pode expor detalhes do banco');
+    // As rotas genéricas não existem mais: nada chega ao banco.
+    esperarStatus(await recepcao.get(`/pacientes/${id}`), 404, `GET /pacientes/${decodeURIComponent(id)} (rota removida)`);
   }
-  esperarStatus(await enfermagem.get('/triagens/1%20OR%201%3D1'), 400, 'GET /triagens com OR 1=1');
-  esperarStatus(await enfermagem.delete('/triagens/1%20OR%201%3D1'), 405, 'DELETE /triagens com OR 1=1 (rota somente leitura)');
+  esperarStatus(await enfermagem.get('/triagens/1%20OR%201%3D1'), 404, 'GET /triagens com OR 1=1 (rota removida)');
+  esperarStatus(await enfermagem.delete('/triagens/1%20OR%201%3D1'), 404, 'DELETE /triagens com OR 1=1 (rota removida)');
   await tabelasIntactas(amb);
   assert.equal(await contar(amb, 'paciente'), 6);
   assert.equal(await contar(amb, 'triagem'), 5);

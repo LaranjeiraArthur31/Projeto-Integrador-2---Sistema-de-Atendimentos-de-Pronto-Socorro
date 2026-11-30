@@ -266,8 +266,7 @@ test('nenhuma resposta da API expõe senha ou hash', opcoes, async (t) => {
     const cliente = await amb.entrar(email, email === dados.email ? dados.senha : '123456');
     const eu = await cliente.get('/auth/me');
     assert.equal(Object.hasOwn(eu.dados, 'senha'), false, `/auth/me de ${email} trouxe a senha`);
-    await cliente.get('/profissionais');
-    await cliente.get(`/profissionais/${eu.dados.id_profissional}`);
     await cliente.get('/atendimentos');
+    await cliente.get('/atendimentos/AT0001');
   }
 });

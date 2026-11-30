@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import pg from 'pg';
-import { createApp } from '../../services/routes.js';
-import { PostgresRepository } from '../../services/repository.js';
+import { createApp } from '../../services/app.js';
+import { criarRepositorios } from '../../services/repositories/index.js';
 import { SEM_BANCO, ambienteDoTeste, criarEsquema } from '../helpers/ambiente.js';
 import { envDoBanco, executar, ocuparPorta, portaLivre } from '../helpers/processo.js';
 
@@ -18,7 +18,7 @@ async function apiSemBanco(t) {
     host: '127.0.0.1', port: await portaLivre(), user: 'postgres', password: 'x', database: 'x', connectionTimeoutMillis: 2000
   });
   pool.on('error', () => {});
-  const server = createApp(new PostgresRepository(pool)).listen(0, '127.0.0.1');
+  const server = createApp(criarRepositorios(pool)).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
     server.closeAllConnections();

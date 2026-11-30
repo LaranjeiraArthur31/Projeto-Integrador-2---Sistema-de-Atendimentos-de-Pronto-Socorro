@@ -11,9 +11,13 @@ import { RAIZ, envDoBanco, executar } from '../helpers/processo.js';
 const opcoes = { skip: SEM_BANCO };
 const TABELAS = { paciente: 6, profissional: 3, atendimento: 6, triagem: 5, atendimento_medico: 1 };
 
+// RESTRICT: o PostgreSQL 18 usa o código 23001; versões anteriores, 23503.
+const RESTRICT = ['23001', '23503'];
+
 async function esperarErroSql(promessa, codigo, contexto) {
+  const aceitos = [].concat(codigo);
   await assert.rejects(promessa, (error) => {
-    assert.equal(error.code, codigo, `${contexto}: esperado erro ${codigo} do PostgreSQL, recebido ${error.code} (${error.message})`);
+    assert.ok(aceitos.includes(error.code), `${contexto}: esperado erro ${aceitos.join(' ou ')} do PostgreSQL, recebido ${error.code} (${error.message})`);
     return true;
   }, `${contexto}: o banco deveria ter recusado a operação`);
 }
@@ -80,15 +84,16 @@ test('npm run setup recusa banco antigo com Médico sem registro, sem alterar os
 
 test('ON DELETE RESTRICT: não apaga paciente nem profissional com atendimentos', opcoes, async (t) => {
   const amb = await ambienteDoTeste(t);
-  await esperarErroSql(amb.query('DELETE FROM paciente WHERE id_paciente = 1'), '23503', 'apagar paciente com atendimento');
-  await esperarErroSql(amb.query('DELETE FROM profissional WHERE id_profissional = 1'), '23503', 'apagar recepcionista com atendimentos');
-  await esperarErroSql(amb.query('DELETE FROM profissional WHERE id_profissional = 3'), '23503', 'apagar médico com consulta');
-  await esperarErroSql(amb.query('DELETE FROM atendimento WHERE id_atendimento = 1'), '23503', 'apagar atendimento triado');
+  await esperarErroSql(amb.query('DELETE FROM paciente WHERE id_paciente = 1'), RESTRICT, 'apagar paciente com atendimento');
+  await esperarErroSql(amb.query('DELETE FROM profissional WHERE id_profissional = 1'), RESTRICT, 'apagar recepcionista com atendimentos');
+  await esperarErroSql(amb.query('DELETE FROM profissional WHERE id_profissional = 3'), RESTRICT, 'apagar médico com consulta');
+  await esperarErroSql(amb.query('DELETE FROM atendimento WHERE id_atendimento = 1'), RESTRICT, 'apagar atendimento triado');
   await esperarErroSql(amb.query(`INSERT INTO atendimento (numero_atendimento, id_paciente, id_recepcionista)
     VALUES ('AT9999', 999, 1)`), '23503', 'atendimento com paciente inexistente');
 
+  // Não existe rota para apagar paciente (a antiga /pacientes foi removida).
   const resposta = await (await amb.recepcao()).delete('/pacientes/1');
-  esperarStatus(resposta, 409, 'DELETE /pacientes/1 com atendimento vinculado');
+  esperarStatus(resposta, 404, 'DELETE /pacientes/1 (rota removida)');
   assert.equal(await contar(amb, 'paciente'), 6, 'o paciente não pode ter sido apagado');
 });
 

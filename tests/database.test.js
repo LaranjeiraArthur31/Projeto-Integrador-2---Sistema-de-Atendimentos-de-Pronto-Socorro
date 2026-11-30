@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { createApp } from '../services/routes.js';
-import { PostgresRepository } from '../services/repository.js';
+import { createApp } from '../services/app.js';
+import { criarRepositorios } from '../services/repositories/index.js';
 import { garantirBancoTeste } from './helpers/ambiente.js';
 
 test('PostgreSQL: cadastro, login, permissões e fluxo completo por cargo', {
@@ -25,8 +25,7 @@ test('PostgreSQL: cadastro, login, permissões e fluxo completo por cargo', {
     await admin.query(`CREATE SCHEMA ${schema}`);
     await pool.query(await readFile(new URL('../database/schema.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../database/insert.sql', import.meta.url), 'utf8'));
-    const repository = new PostgresRepository(pool);
-    server = createApp(repository).listen(0, '127.0.0.1');
+    server = createApp(criarRepositorios(pool)).listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     let cookie = '';
@@ -40,6 +39,16 @@ test('PostgreSQL: cadastro, login, permissões e fluxo completo por cargo', {
       assert.equal(response.status, expected, JSON.stringify(result));
       if (path === '/auth/login' && response.ok) cookie = response.headers.get('set-cookie').split(';')[0];
       return result?.dados;
+    }
+    // Rotas que não existem mais: o Express responde 404 (sem JSON).
+    async function rotaInexistente(path, method = 'GET', body) {
+      const response = await fetch(`${base}${path}`, {
+        method,
+        headers: { Cookie: cookie, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      await response.arrayBuffer();
+      assert.equal(response.status, 404, `${method} ${path}`);
     }
     async function login(email) {
       return request('/auth/login', 'POST', { email, senha: '123456' });
@@ -70,11 +79,13 @@ test('PostgreSQL: cadastro, login, permissões e fluxo completo por cargo', {
     assert.match((await pool.query('SELECT senha FROM profissional WHERE id_profissional = 1')).rows[0].senha, /^scrypt\$/);
     // A segunda autenticação usa o hash, inclusive para a senha legada de seis caracteres.
     await login('recepcao@hospital.com');
-    assert.equal((await request('/profissionais')).length, 1);
-    await request('/profissionais/2', 'GET', null, 403);
-    await request('/profissionais/1', 'PUT', { cargo: 'Medico' }, 403);
-    await request('/triagens', 'GET', null, 403);
-    await request('/atendimentos-medicos', 'POST', { id_atendimento: 1 }, 403);
+    await rotaInexistente('/profissionais');
+    await rotaInexistente('/profissionais/2');
+    await rotaInexistente('/profissionais/1', 'PUT', { cargo: 'Medico' });
+    await rotaInexistente('/triagens');
+    await rotaInexistente('/atendimentos-medicos', 'POST', { id_atendimento: 1 });
+    assert.equal((await pool.query('SELECT cargo FROM profissional WHERE id_profissional = 1')).rows[0].cargo,
+      'Recepcionista');
     const seeded = await request('/atendimentos/AT0001');
     assert.equal(seeded.triagem.classificacao, 'verde');
 
@@ -82,10 +93,16 @@ test('PostgreSQL: cadastro, login, permissões e fluxo completo por cargo', {
       nome_completo: 'Paciente Teste', cpf: '999.999.999-99', rg: '99999',
       nome_mae: 'Mae Teste', data_nascimento: '2000-01-02', sexo: 'F'
     };
-    const createdPatient = await request('/pacientes', 'POST', patient, 201);
-    await request('/pacientes', 'POST', patient, 409);
-    assert.equal((await request(`/pacientes/${createdPatient.id_paciente}`, 'PUT', { telefone: '1234' })).telefone, '1234');
-    await request(`/pacientes/${createdPatient.id_paciente}`, 'DELETE', null, 204);
+    // Sem a rota genérica /pacientes, a unicidade do CPF é conferida direto no banco.
+    await rotaInexistente('/pacientes', 'POST', patient);
+    const colunas = Object.keys(patient);
+    const inserirPaciente = () => pool.query(
+      `INSERT INTO paciente (${colunas.join(', ')}) VALUES (${colunas.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(patient)
+    );
+    await inserirPaciente();
+    await assert.rejects(inserirPaciente(), { code: '23505' });
+    await pool.query('DELETE FROM paciente WHERE cpf = $1', [patient.cpf]);
     const data = {
       nome: 'Paciente Fluxo', cpf: '888.888.888-88', rg: '88888',
       mae: 'Mae Fluxo', nascimento: '1995-03-04', sexo: 'M'
@@ -104,7 +121,7 @@ test('PostgreSQL: cadastro, login, permissões e fluxo completo por cargo', {
     await login('medico@hospital.com');
     await request(path, 'PUT', { status: 'confirmado', medico: { medicacoes: 'Teste' } }, 400);
     await request('/atendimentos', 'POST', data, 403);
-    await request('/pacientes', 'GET', null, 403);
+    await rotaInexistente('/pacientes');
     await login('enfermagem@hospital.com');
     await request(path, 'PUT', { nome: 'Não permitido' }, 403);
     await request(path, 'DELETE', null, 403);
@@ -149,7 +166,10 @@ test('PostgreSQL: cadastro, login, permissões e fluxo completo por cargo', {
     const cancelPath = `/atendimentos/${concurrent[0].id}`;
     await request(cancelPath, 'DELETE', null, 204);
     assert.equal((await request(cancelPath)).status, 'cancelado');
-    await request('/pacientes/1', 'DELETE', null, 409);
+    await rotaInexistente('/pacientes/1', 'DELETE');
+    // ON DELETE RESTRICT: paciente com atendimento não é apagado (23001 no PG 18, 23503 antes).
+    await assert.rejects(pool.query('DELETE FROM paciente WHERE id_paciente = 1'),
+      (erro) => ['23001', '23503'].includes(erro.code));
     const oldCookie = cookie;
     await request('/auth/logout', 'POST', null, 204);
     await request('/auth/me', 'GET', null, 401);

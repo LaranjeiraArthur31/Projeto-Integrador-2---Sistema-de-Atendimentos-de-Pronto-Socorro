@@ -1,13 +1,16 @@
+// Ponto de entrada (npm start): lê o .env, abre o pool do PostgreSQL, confere o
+// banco e só então liga o servidor. A montagem das rotas fica em app.js.
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import { createApp } from './routes.js';
-import { PostgresRepository } from './repository.js';
-import { lerConfigBanco, explicarErroBanco, verificarBanco } from './db-config.js';
+import { createApp } from './app.js';
+import { criarRepositorios } from './repositories/index.js';
+import { lerConfigBanco, explicarErroBanco, verificarBanco } from './utils/configBanco.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
+// DATE (1082) chega como texto "2000-01-31", sem virar Date com fuso horário.
 pg.types.setTypeParser(1082, (value) => value);
 
 const dbConfig = lerConfigBanco();
@@ -21,8 +24,7 @@ db.on('error', (error) => {
   console.error('Erro inesperado no pool PostgreSQL:', error.message);
 });
 
-const repository = new PostgresRepository(db);
-const app = createApp(repository);
+const app = createApp(criarRepositorios(db));
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';
 const isMainModule = process.argv[1]
