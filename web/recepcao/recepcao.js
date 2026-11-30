@@ -54,8 +54,8 @@ async function enviarFormulario(evento) {
     formRecepcao.reset();
     renderRecepcao();
     toast(`Atendimento ${salvo.id} ${codigo ? 'atualizado' : 'gerado'}.`);
-  } catch (error) {
-    avisarErro('Não foi possível salvar', error);
+  } catch (erro) {
+    avisarErro('Não foi possível salvar', erro);
   }
 }
 
@@ -164,8 +164,8 @@ async function cancelarAtendimento(id) {
     await carregarAtendimentos();
     renderRecepcao();
     toast('Atendimento ' + id + ' cancelado.');
-  } catch (error) {
-    avisarErro('Não foi possível cancelar', error);
+  } catch (erro) {
+    avisarErro('Não foi possível cancelar', erro);
   }
 }
 
@@ -182,9 +182,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharVer(
 window.addEventListener('DOMContentLoaded', async () => {
   try {
     await Promise.all([carregarAtendimentos(), mostrarProfissionalDaSessao('rec-profissional')]);
-  } catch (error) {
+  } catch (erro) {
     // carregarAtendimentos já avisou o usuário; aqui só não desenha a lista.
-    console.error('Falha ao abrir a recepção.', error);
+    console.error('Falha ao abrir a recepção.', erro);
     return;
   }
   renderRecepcao();

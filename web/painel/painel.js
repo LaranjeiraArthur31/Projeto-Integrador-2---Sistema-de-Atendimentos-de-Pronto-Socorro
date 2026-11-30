@@ -44,9 +44,9 @@ function renderPainel() {
 async function atualizarPainel() {
   try {
     await carregarAtendimentos();
-  } catch (error) {
+  } catch (erro) {
     // carregarAtendimentos já mostrou o aviso; o painel tenta de novo na próxima rodada.
-    console.error('Falha ao atualizar o painel.', error);
+    console.error('Falha ao atualizar o painel.', erro);
     return;
   }
   renderPainel();
