@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import { lerConfigBanco, explicarErroBanco } from '../services/db-config.js';
+import { lerConfigBanco, explicarErroBanco } from '../services/utils/configBanco.js';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arquivoEnv = path.join(raiz, '.env');

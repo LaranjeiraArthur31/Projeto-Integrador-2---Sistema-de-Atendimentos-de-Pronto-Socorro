@@ -71,7 +71,6 @@ test('paciente: data de nascimento no futuro é recusada com mensagem clara', op
   }
   const [{ id }] = (await recepcao.get('/atendimentos')).dados;
   esperarStatus(await recepcao.put(`/atendimentos/${id}`, { nascimento: hojeMais(30) }), 400, 'edição com nascimento futuro');
-  esperarStatus(await recepcao.post('/pacientes', { nome_completo: 'P', cpf: '123.456.789-01', rg: '1', nome_mae: 'M', data_nascimento: hojeMais(30), sexo: 'M' }), 400, 'rota /pacientes com nascimento futuro');
 });
 
 test('paciente: idade acima de 130 anos é recusada; 130 anos exatos é aceita', opcoes, async (t) => {
@@ -157,7 +156,6 @@ test('paciente: CPF fora do formato de 11 dígitos é recusado com mensagem clar
     const resposta = esperarStatus(await recepcao.post('/atendimentos', dadosPaciente({ cpf })), 400, `CPF ${JSON.stringify(cpf)}`);
     assert.equal(resposta.erro, MSG_CPF);
   }
-  esperarStatus(await recepcao.post('/pacientes', { nome_completo: 'P', cpf: '123', rg: '1', nome_mae: 'M', data_nascimento: '1990-01-01', sexo: 'M' }), 400, 'rota /pacientes com CPF "123"');
   const [{ id }] = (await recepcao.get('/atendimentos')).dados;
   esperarStatus(await recepcao.put(`/atendimentos/${id}`, { cpf: '123' }), 400, 'edição com CPF "123"');
 });
@@ -404,12 +402,15 @@ test('/atendimentos: corpo ausente, lista, null ou texto devolve 400 (não 403)'
   assert.equal(await contar(amb, 'atendimento'), 6);
 });
 
-test('rotas genéricas: corpo que não é objeto devolve 400', opcoes, async (t) => {
+test('/atendimentos: corpo que não é objeto devolve 400', opcoes, async (t) => {
   const amb = await ambienteDoTeste(t);
   const recepcao = await amb.recepcao();
-  esperarStatus(await recepcao.post('/pacientes', [1, 2]), 400, 'POST /pacientes com lista');
-  esperarStatus(await recepcao.req('POST', '/pacientes'), 400, 'POST /pacientes sem corpo');
-  esperarStatus(await recepcao.put('/pacientes/1', {}), 400, 'PUT /pacientes/1 sem campos');
-  esperarStatus(await recepcao.put('/pacientes/abc', { telefone: '1' }), 400, 'PUT /pacientes/abc');
-  esperarStatus(await recepcao.get('/pacientes/abc'), 400, 'GET /pacientes/abc');
+  const enfermagem = await amb.enfermagem();
+  esperarStatus(await recepcao.post('/atendimentos', [1, 2]), 400, 'POST /atendimentos com lista');
+  esperarStatus(await recepcao.req('POST', '/atendimentos'), 400, 'POST /atendimentos sem corpo');
+  esperarStatus(await recepcao.put('/atendimentos/AT0006', [1]), 400, 'PUT /atendimentos com lista');
+  esperarStatus(await recepcao.req('PUT', '/atendimentos/AT0006'), 400, 'PUT /atendimentos sem corpo');
+  esperarStatus(await enfermagem.put('/atendimentos/AT0006', { status: 'aguardando-medico', triagem: [1] }), 400,
+    'PUT /atendimentos com triagem em lista');
+  assert.equal(await contar(amb, 'atendimento'), 6);
 });

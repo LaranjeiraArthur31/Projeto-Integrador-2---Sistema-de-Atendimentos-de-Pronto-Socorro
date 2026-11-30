@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from '../services/routes.js';
-import { PostgresRepository } from '../services/repository.js';
+import { createApp } from '../services/app.js';
+import { criarRepositorios } from '../services/repositories/index.js';
+import { emTransacao } from '../services/repositories/transacao.js';
 
 async function withServer(app, callback) {
   const server = app.listen(0);
@@ -19,19 +20,15 @@ function makeRepository() {
   const user = { id_profissional: 1, nome_completo: 'Recepcionista Teste', cargo: 'Recepcionista', ativo: true };
   return {
     autenticar: async () => user,
-    health: async () => {},
-    listar: async (entity, filters) => entity === 'profissionais'
-      ? [{ id_profissional: 2, nome_completo: 'Enfermeira Teste', cargo: 'Enfermeiro' }]
-      : [],
-    buscarPorId: async (entity, id) => entity === 'profissionais' && String(id) === '1' ? user : null,
-    criar: async (_entity, data) => data,
-    atualizar: async (_entity, _id, data) => data,
-    remover: async () => true,
+    verificarConexao: async () => {},
+    buscarProfissionalPorId: async (id) => String(id) === '1' ? user : null,
+    cadastrarProfissional: async (data) => data,
     listarAtendimentos: async () => [{ id: 'AT0001', status: 'aguardando-triagem' }],
-    buscarAtendimentoPorCodigo: async (codigo) => codigo === 'AT0001'
+    buscarAtendimento: async (codigo) => codigo === 'AT0001'
       ? { id: 'AT0001', status: 'aguardando-triagem' }
       : null,
-    salvarAtendimento: async (data) => ({ ...data, id: data.id || 'AT0002', dbId: 2 }),
+    criarAtendimento: async (data) => ({ ...data, id: 'AT0002', dbId: 2 }),
+    alterarPaciente: async (codigo, data) => ({ ...data, id: codigo }),
     cancelarAtendimento: async () => true
   };
 }
@@ -48,7 +45,7 @@ async function authenticatedFetch(baseUrl) {
   });
 }
 
-test('API atende rotas de saúde, web, profissionais e atendimentos', async () => {
+test('API atende rotas de saúde, web e atendimentos', async () => {
   const app = createApp(makeRepository());
   await withServer(app, async (baseUrl) => {
     const fetch = await authenticatedFetch(baseUrl);
@@ -63,9 +60,9 @@ test('API atende rotas de saúde, web, profissionais e atendimentos', async () =
     assert.equal(home.status, 200);
     assert.match(await home.text(), /Recepção/);
 
+    // As rotas genéricas de tabela foram removidas: tudo passa por /atendimentos.
     const professionals = await fetch(`${baseUrl}/profissionais?perfil_acesso=enfermeiro`);
-    assert.equal(professionals.status, 200);
-    assert.equal((await professionals.json()).dados[0].cargo, 'Recepcionista');
+    assert.equal(professionals.status, 404);
 
     const list = await fetch(`${baseUrl}/atendimentos`);
     assert.equal((await list.json()).dados[0].id, 'AT0001');
@@ -83,11 +80,11 @@ test('API atende rotas de saúde, web, profissionais e atendimentos', async () =
   });
 });
 
-test('repositório PostgreSQL traduz perfis para cargos e não seleciona senhas', async () => {
-  let captured;
-  const repository = new PostgresRepository({
+test('repositório de profissionais não seleciona senhas e usa parâmetros', async () => {
+  const consultas = [];
+  const repository = criarRepositorios({
     query: async (sql, values) => {
-      captured = { sql, values };
+      consultas.push({ sql, values });
       return { rows: [{
           id_profissional: 1,
           nome_completo: 'Profissional',
@@ -97,15 +94,16 @@ test('repositório PostgreSQL traduz perfis para cargos e não seleciona senhas'
         }] };
     }
   });
-  const rows = await repository.listar('profissionais', { perfil_acesso: 'enfermeiro' });
-  assert.deepEqual(captured.values, ['Enfermeiro', true]);
-  assert.match(captured.sql, /WHERE cargo = \$1 AND ativo = \$2/);
-  assert.doesNotMatch(captured.sql, /\bsenha\b/);
-  assert.equal(Object.hasOwn(rows[0], 'senha'), false);
-  await assert.rejects(
-    repository.listar('profissionais', { perfil_acesso: "enfermeiro' OR 1=1 --" }),
-    { code: 'INVALID_DATA' }
-  );
+  const encontrado = await repository.buscarProfissionalPorId(1);
+  assert.deepEqual(consultas[0].values, [1]);
+  assert.match(consultas[0].sql, /WHERE id_profissional = \$1/);
+  assert.doesNotMatch(consultas[0].sql, /\bsenha\b/);
+  assert.equal(Object.hasOwn(encontrado, 'senha'), false);
+
+  // O email entra como parâmetro ($1), nunca colado no SQL.
+  const ataque = "enfermeiro' OR 1=1 --";
+  assert.equal(await repository.autenticar(ataque, 'qualquer'), null);
+  assert.ok(consultas.every(({ sql }) => !sql.includes(ataque)));
 });
 
 test('criação persiste paciente e recepcionista na mesma transação sem prontuário', async () => {
@@ -136,19 +134,18 @@ test('criação persiste paciente e recepcionista na mesma transação sem pront
     },
     release() {}
   };
-  const repository = new PostgresRepository({
+  const repository = criarRepositorios({
     connect: async () => client,
     query: async () => { throw new Error('A transação não deve usar o pool diretamente'); }
   });
-  const saved = await repository.salvarAtendimento({
+  const saved = await repository.criarAtendimento({
     nome: 'Paciente Teste',
     cpf: '123.456.789-00',
     nascimento: '1990-05-10',
     sexo: 'F',
     rg: '123456',
-    mae: 'Mãe Teste',
-    id_profissional: 9
-  });
+    mae: 'Mãe Teste'
+  }, 9);
 
   assert.equal(saved.id, 'AT0042');
   assert.equal(saved.dbId, 42);
@@ -160,36 +157,40 @@ test('criação persiste paciente e recepcionista na mesma transação sem pront
 
 test('falhas em transações executam rollback e liberam a conexão', async () => {
   const events = [];
-  const repository = new PostgresRepository({
+  const pool = {
     connect: async () => ({
       query: async (sql) => events.push(sql),
       release: () => events.push('RELEASE')
     })
-  });
-  await assert.rejects(repository.salvarAtendimento({ nome: 'Incompleto' }), { code: 'INVALID_DATA' });
-  assert.deepEqual(events, ['BEGIN', 'ROLLBACK', 'RELEASE']);
+  };
+  const falha = Object.assign(new Error('Dados inválidos'), { code: 'INVALID_DATA' });
+  await assert.rejects(emTransacao(pool, async (cliente) => {
+    await cliente.query('INSERT INTO paciente DEFAULT VALUES');
+    throw falha;
+  }), { code: 'INVALID_DATA' });
+  assert.deepEqual(events, ['BEGIN', 'INSERT INTO paciente DEFAULT VALUES', 'ROLLBACK', 'RELEASE']);
+
+  // Dado inválido é recusado antes mesmo de abrir a transação.
+  const repository = criarRepositorios({ connect: async () => { throw new Error('não deveria conectar'); } });
+  await assert.rejects(repository.criarAtendimento({ nome: 'Incompleto' }, 1), { code: 'INVALID_DATA' });
 });
 
-test('API traduz erros PostgreSQL e expõe os recursos do novo esquema', async () => {
+test('API traduz erros PostgreSQL e não expõe rotas genéricas de tabela', async () => {
   const repository = makeRepository();
   const app = createApp(repository);
   await withServer(app, async (baseUrl) => {
     const fetch = await authenticatedFetch(baseUrl);
-    for (const resource of ['pacientes']) {
-      assert.equal((await fetch(`${baseUrl}/${resource}`)).status, 200);
-      assert.equal((await fetch(`${baseUrl}/${resource}/999`)).status, 404);
+    for (const resource of ['pacientes', 'profissionais', 'triagens', 'atendimentos-medicos', 'prontuarios']) {
+      assert.equal((await fetch(`${baseUrl}/${resource}`)).status, 404, resource);
+      assert.equal((await fetch(`${baseUrl}/${resource}/999`)).status, 404, resource);
     }
-    for (const resource of ['triagens', 'atendimentos-medicos']) {
-      assert.equal((await fetch(`${baseUrl}/${resource}`)).status, 403);
-    }
-    assert.equal((await fetch(`${baseUrl}/prontuarios`)).status, 404);
     for (const [code, status] of [
-      ['23505', 409], ['23503', 409], ['23502', 400],
+      ['23505', 409], ['23503', 409], ['23001', 409], ['23502', 400],
       ['23514', 400], ['22P02', 400], ['22007', 400],
       ['22001', 400], ['INVALID_DATA', 400]
     ]) {
-      repository.criar = async () => { throw Object.assign(new Error('Dados inválidos'), { code }); };
-      const response = await fetch(`${baseUrl}/pacientes`, {
+      repository.criarAtendimento = async () => { throw Object.assign(new Error('Dados inválidos'), { code }); };
+      const response = await fetch(`${baseUrl}/atendimentos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}'
@@ -202,7 +203,7 @@ test('API traduz erros PostgreSQL e expõe os recursos do novo esquema', async (
 
 test('cancelamento é bloqueado para atendimentos finalizados e 404 para inexistentes', async () => {
   const statuses = { AT0001: 'FINALIZADO', AT0002: 'AGUARDANDO_MEDICO' };
-  const repository = new PostgresRepository({
+  const repository = criarRepositorios({
     query: async (sql, [codigo]) => {
       if (sql.startsWith('UPDATE')) {
         const ok = codigo in statuses && statuses[codigo] !== 'FINALIZADO';
@@ -232,16 +233,15 @@ test('triagem aceita temperatura com vírgula e rejeita valor inválido com mens
     },
     release() {}
   };
-  const repository = new PostgresRepository({ connect: async () => client });
-  const actor = { cargo: 'Enfermeiro' };
+  const repository = criarRepositorios({ connect: async () => client });
   const triagem = { pa: '120/80 mmHg', bpm: 80, queixas: 'Dor', classificacao: 'verde' };
-  await repository.salvarAtendimento(
-    { id: 'AT0005', status: 'aguardando-medico', triagem: { ...triagem, temp: '36,5' } }, actor
+  await repository.registrarTriagem(
+    'AT0005', { status: 'aguardando-medico', triagem: { ...triagem, temp: '36,5' } }, 2
   );
   assert.equal(triageValues[3], 36.5);
   await assert.rejects(
-    repository.salvarAtendimento(
-      { id: 'AT0005', status: 'aguardando-medico', triagem: { ...triagem, temp: '36,5°' } }, actor
+    repository.registrarTriagem(
+      'AT0005', { status: 'aguardando-medico', triagem: { ...triagem, temp: '36,5°' } }, 2
     ),
     { code: 'INVALID_DATA', message: /Temperatura inválida/ }
   );
