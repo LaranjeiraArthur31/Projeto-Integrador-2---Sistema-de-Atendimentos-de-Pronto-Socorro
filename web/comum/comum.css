@@ -236,7 +236,7 @@ td .btn + .btn{ margin-left:4px; }
 }
 .badge.aguardando-triagem{ background: var(--st-triagem-bg); color: var(--st-triagem-tx); }
 .badge.aguardando-medico{ background: var(--st-medico-bg); color: var(--st-medico-tx); }
-.badge.em-atendimento, .badge.em-observacao{ background: var(--st-atend-bg); color: var(--st-atend-tx); }
+.badge.em-atendimento{ background: var(--st-atend-bg); color: var(--st-atend-tx); }
 .badge.confirmado{ background: var(--st-alta-bg); color: var(--st-alta-tx); }
 .badge.cancelado{ background: var(--st-cancel-bg); color: var(--st-cancel-tx); }
 
@@ -258,6 +258,12 @@ td .btn + .btn{ margin-left:4px; }
 .manchester.azul{ --cor: var(--m-azul); }
 
 .empty{ text-align:center; color: var(--texto-suave); padding: 22px 4px; font-size:14.5px; }
+
+/* Elementos escondidos pelo JS (atributo hidden) nunca aparecem, mesmo com display definido em outra regra. */
+[hidden]{ display:none !important; }
+
+/* Tabelas largas rolam na horizontal em telas pequenas. */
+.tabela-rolagem{ overflow-x:auto; }
 
 .toolbar{ display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
 .toolbar input{ min-width:260px; }

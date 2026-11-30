@@ -1,49 +1,53 @@
-const form = document.querySelector('form');
-const message = document.getElementById('mensagem');
-const registering = form.id === 'cadastro-form';
+// Login e cadastro de profissionais (as duas páginas usam este arquivo).
+// Não carrega comum.js: lá a sessão é exigida e um 401 mandaria de volta ao login,
+// por isso o fetch para /auth/login e /auth/cadastro fica aqui mesmo.
+const formulario = document.querySelector('form');
+const mensagem = document.getElementById('mensagem');
+const ehCadastro = formulario.id === 'cadastro-form';
 
 // Cadastro: o registro no conselho (CRM/COREN) é obrigatório só para Médico e Enfermeiro.
 const cargo = document.getElementById('cargo');
 const registro = document.getElementById('registro_conselho');
 function atualizarRegistro() {
-  if (registering) registro.required = ['Medico', 'Enfermeiro'].includes(cargo.value);
+  if (ehCadastro) registro.required = ['Medico', 'Enfermeiro'].includes(cargo.value);
 }
-if (registering) {
+if (ehCadastro) {
   cargo.addEventListener('change', atualizarRegistro);
   atualizarRegistro();
 }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const data = Object.fromEntries(new FormData(form));
-  message.className = 'auth-message';
-  if (registering && data.senha !== data.confirmacao) {
-    message.textContent = 'As senhas não coincidem.';
+formulario.addEventListener('submit', async (evento) => {
+  // Impede o envio padrão do navegador (recarregar a página); quem envia é o fetch abaixo.
+  evento.preventDefault();
+  const dados = Object.fromEntries(new FormData(formulario));
+  mensagem.className = 'auth-message';
+  if (ehCadastro && dados.senha !== dados.confirmacao) {
+    mensagem.textContent = 'As senhas não coincidem.';
     return;
   }
-  delete data.confirmacao;
-  const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
-  message.textContent = registering ? 'Cadastrando...' : 'Entrando...';
+  delete dados.confirmacao;
+  const botao = formulario.querySelector('button[type="submit"]');
+  botao.disabled = true;
+  mensagem.textContent = ehCadastro ? 'Cadastrando...' : 'Entrando...';
   try {
-    const response = await fetch(registering ? '/auth/cadastro' : '/auth/login', {
+    const resposta = await fetch(ehCadastro ? '/auth/cadastro' : '/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
+      body: JSON.stringify(dados)
     });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.erro || 'Não foi possível concluir a operação.');
-    if (registering) {
-      form.reset();
+    const corpo = await resposta.json();
+    if (!resposta.ok) throw new Error(corpo.erro || 'Não foi possível concluir a operação.');
+    if (ehCadastro) {
+      formulario.reset();
       atualizarRegistro();
-      message.className = 'auth-message success';
-      message.textContent = 'Cadastro concluído. Use o link "Entrar" abaixo para acessar o sistema.';
+      mensagem.className = 'auth-message success';
+      mensagem.textContent = 'Cadastro concluído. Use o link "Entrar" abaixo para acessar o sistema.';
     } else {
-      window.location.replace(payload.destino);
+      window.location.replace(corpo.destino);
     }
-  } catch (error) {
-    message.textContent = error.message;
+  } catch (erro) {
+    mensagem.textContent = erro.message;
   } finally {
-    button.disabled = false;
+    botao.disabled = false;
   }
 });

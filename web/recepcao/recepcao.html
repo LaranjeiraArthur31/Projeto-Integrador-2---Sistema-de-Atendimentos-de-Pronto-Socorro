@@ -106,16 +106,16 @@
     <h2>Atendimentos da recepção</h2>
     <div class="toolbar">
       <input type="text" id="rec-busca" placeholder="Buscar por nome ou número do atendimento...">
-      <span id="rec-total" style="font-size:13px;color:var(--texto-suave);"></span>
+      <span id="rec-total" class="total"></span>
     </div>
-    <div style="overflow-x:auto;">
+    <div class="tabela-rolagem">
       <table id="tabela-recepcao">
         <thead>
           <tr><th>Nº Atendimento</th><th>Paciente</th><th>Nascimento</th><th>CPF</th><th>Status</th><th>Ações</th></tr>
         </thead>
         <tbody></tbody>
       </table>
-      <div class="empty" id="rec-empty" style="display:none;">Nenhum atendimento cadastrado ainda.</div>
+      <div class="empty" id="rec-empty" hidden>Nenhum atendimento cadastrado ainda.</div>
     </div>
   </div>
 </main>
@@ -145,204 +145,6 @@
 </div>
 
 <script src="../comum/comum.js"></script>
-<script>
-/* ============================================================
-   RECEPÇÃO — lógica específica desta página
-   ============================================================ */
-const formRecepcao = document.getElementById('form-recepcao');
-const STATUS_EDITAVEIS = ['aguardando-triagem', 'aguardando-medico', 'em-atendimento'];
-
-function lerDadosPaciente(){
-  return {
-    nome: document.getElementById('rec-nome').value.trim(),
-    nascimento: document.getElementById('rec-nascimento').value,
-    sexo: document.getElementById('rec-sexo').value,
-    rg: document.getElementById('rec-rg').value.trim(),
-    cpf: document.getElementById('rec-cpf').value.trim(),
-    pai: document.getElementById('rec-pai').value.trim(),
-    mae: document.getElementById('rec-mae').value.trim(),
-    endereco: document.getElementById('rec-endereco').value.trim(),
-    telefone: document.getElementById('rec-telefone').value.trim()
-  };
-}
-
-// "Limpar" (reset) sempre sai do modo de edição.
-function sairModoEdicao(){
-  delete formRecepcao.dataset.editId;
-  document.getElementById('rec-submit').textContent = 'Gerar Atendimento';
-}
-formRecepcao.addEventListener('reset', sairModoEdicao);
-
-formRecepcao.addEventListener('submit', async e=>{
-  e.preventDefault();
-  const editId = formRecepcao.dataset.editId;
-  if (editId) {
-    const a = atendimentos.find(x=>x.id===editId);
-    if (!a) { formRecepcao.reset(); return; }
-    const anterior = { ...a };
-    Object.assign(a, lerDadosPaciente());
-    try {
-      await salvarAtendimentos(atendimentos);
-    } catch (_error) {
-      Object.assign(a, anterior);
-      return;
-    }
-    formRecepcao.reset();
-    renderRecepcao();
-    toast('Atendimento ' + editId + ' atualizado.');
-    return;
-  }
-  const novo = {
-    id: proximoNumero(),
-    ...lerDadosPaciente(),
-    id_profissional: Number(document.getElementById('rec-profissional').value),
-    status: 'aguardando-triagem',
-    criadoEm: new Date().toISOString(),
-    triagem: null,
-    medico: null
-  };
-
-  atendimentos.unshift(novo);
-  try {
-    await salvarAtendimentos(atendimentos);
-  } catch (_error) {
-    atendimentos = atendimentos.filter((item) => item !== novo);
-    return;
-  }
-  formRecepcao.reset();
-  renderRecepcao();
-  toast('Atendimento ' + novo.id + ' gerado.');
-});
-
-document.getElementById('rec-busca').addEventListener('input', renderRecepcao);
-
-function renderRecepcao(){
-  const termo = (document.getElementById('rec-busca').value || '').toLowerCase();
-  const tbody = document.querySelector('#tabela-recepcao tbody');
-  tbody.innerHTML = '';
-  const lista = atendimentos.filter(a =>
-    a.nome.toLowerCase().includes(termo) || a.id.toLowerCase().includes(termo)
-  );
-  document.getElementById('rec-total').textContent = atendimentos.length + ' atendimento(s) no total';
-  document.getElementById('rec-empty').style.display = lista.length ? 'none' : 'block';
-
-  lista.forEach(a=>{
-    const tr = document.createElement('tr');
-    const podeEditar = STATUS_EDITAVEIS.includes(a.status);
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(a.id)}</strong></td>
-      <td>${escapeHtml(a.nome)}</td>
-      <td>${a.nascimento ? escapeHtml(formatarData(a.nascimento)) : '-'}</td>
-      <td>${escapeHtml(a.cpf || '-')}</td>
-      <td><span class="badge ${escapeHtml(a.status)}">${escapeHtml(STATUS_LABEL[a.status])}</span></td>
-      <td>
-        <button class="btn btn-secondary btn-sm" onclick="verAtendimento('${escapeHtml(a.id)}')">Ver</button>
-        ${podeEditar ? `<button class="btn btn-secondary btn-sm" onclick="editarAtendimento('${escapeHtml(a.id)}')">Editar</button>
-        <button class="btn btn-danger btn-sm" onclick="cancelarAtendimento('${escapeHtml(a.id)}')">Cancelar</button>` : ''}
-      </td>
-    `;
-    tbody.appendChild(tr);
-  });
-}
-
-// Detalhes do atendimento em um painel na própria página (sem alert).
-const modalVer = document.getElementById('modal-ver');
-let focoAntesDoVer = null;
-
-function linhaDetalhe(rotulo, valor, html = false){
-  const conteudo = html ? valor : escapeHtml(valor === undefined || valor === null || valor === '' ? '-' : valor);
-  return `<div class="detail-row"><span>${escapeHtml(rotulo)}</span><span>${conteudo}</span></div>`;
-}
-
-function verAtendimento(id){
-  const a = atendimentos.find(x=>x.id===id);
-  if(!a) return;
-  const nascimento = a.nascimento ? `${formatarData(a.nascimento)} (${calcularIdade(a.nascimento)})` : '-';
-  let html = linhaDetalhe('Paciente', a.nome)
-    + linhaDetalhe('Nascimento', nascimento)
-    + linhaDetalhe('CPF', a.cpf)
-    + linhaDetalhe('RG', a.rg)
-    + linhaDetalhe('Nome do pai', a.pai)
-    + linhaDetalhe('Nome da mãe', a.mae)
-    + linhaDetalhe('Endereço', a.endereco)
-    + linhaDetalhe('Telefone', a.telefone)
-    + linhaDetalhe('Status', STATUS_LABEL[a.status]);
-  if(a.triagem){
-    html += '<h4>Triagem</h4>'
-      + linhaDetalhe('Pressão arterial', a.triagem.pa)
-      + linhaDetalhe('Temperatura', a.triagem.temp ? `${a.triagem.temp} °C` : '')
-      + linhaDetalhe('Batimentos', a.triagem.bpm ? `${a.triagem.bpm} bpm` : '')
-      + linhaDetalhe('Queixas', a.triagem.queixas)
-      + linhaDetalhe('Classificação',
-          `<span class="manchester ${escapeHtml(a.triagem.classificacao)}">${escapeHtml(MANCHESTER_LABEL[a.triagem.classificacao])}</span>`, true);
-  }
-  if(a.medico){
-    html += '<h4>Atendimento médico</h4>'
-      + linhaDetalhe('Diagnóstico', a.medico.diagnostico)
-      + linhaDetalhe('Medicações', a.medico.medicacoes)
-      + linhaDetalhe('Observações', a.medico.observacoes);
-  }
-  document.getElementById('ver-titulo').textContent = 'Atendimento ' + a.id;
-  document.getElementById('ver-conteudo').innerHTML = html;
-  focoAntesDoVer = document.activeElement;
-  modalVer.classList.add('show');
-  document.getElementById('ver-fechar').focus();
-}
-
-function fecharVer(){
-  if(!modalVer.classList.contains('show')) return;
-  modalVer.classList.remove('show');
-  if(focoAntesDoVer && focoAntesDoVer.focus) focoAntesDoVer.focus();
-}
-document.getElementById('ver-fechar').addEventListener('click', fecharVer);
-modalVer.addEventListener('click', e=>{ if(e.target === modalVer) fecharVer(); });
-document.addEventListener('keydown', e=>{ if(e.key === 'Escape') fecharVer(); });
-
-function editarAtendimento(id){
-  const a = atendimentos.find(x=>x.id===id);
-  if(!a) return;
-  document.getElementById('rec-nome').value = a.nome;
-  document.getElementById('rec-nascimento').value = a.nascimento;
-  document.getElementById('rec-sexo').value = a.sexo || '';
-  document.getElementById('rec-rg').value = a.rg;
-  document.getElementById('rec-cpf').value = a.cpf;
-  document.getElementById('rec-pai').value = a.pai;
-  document.getElementById('rec-mae').value = a.mae;
-  document.getElementById('rec-endereco').value = a.endereco;
-  document.getElementById('rec-telefone').value = a.telefone;
-  formRecepcao.dataset.editId = id;
-  document.getElementById('rec-submit').textContent = 'Salvar Alterações';
-  toast('Editando atendimento ' + id + '. Ajuste os dados e clique em "Salvar Alterações" (ou "Limpar" para desistir).');
-  window.scrollTo({top:0, behavior:'smooth'});
-}
-
-async function cancelarAtendimento(id){
-  const ok = await confirmarModal('Cancelar atendimento', `Deseja realmente cancelar o atendimento ${id}? Essa ação não poderá ser desfeita.`);
-  if(!ok) return;
-  const a = atendimentos.find(x=>x.id===id);
-  if(a){
-    try {
-      await apiRequest(`/atendimentos/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      await carregarAtendimentos();
-      renderRecepcao();
-      toast('Atendimento ' + id + ' cancelado.');
-    } catch (error) {
-      toast(`Não foi possível cancelar: ${error.message}`, true);
-    }
-  }
-}
-
-window.addEventListener('DOMContentLoaded', async () => {
-  try {
-    await Promise.all([
-      carregarAtendimentos(),
-      carregarProfissionais('recepcao', 'rec-profissional')
-    ]);
-  } catch (_error) {
-    return;
-  }
-  renderRecepcao();
-});
-</script>
+<script src="./recepcao.js"></script>
 </body>
 </html>

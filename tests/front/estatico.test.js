@@ -12,7 +12,7 @@ const ARQUIVOS = readdirSync(PASTA_WEB, { recursive: true })
   .map((arquivo) => arquivo.split(path.sep).join('/'))
   .filter((arquivo) => /\.(html|css|js)$/.test(arquivo));
 const HTML = ARQUIVOS.filter((arquivo) => arquivo.endsWith('.html'));
-const PAGINAS_COM_SCRIPT = ['recepcao/recepcao.html', 'triagem/triagem.html', 'medico/medico.html', 'painel/painel.html'];
+const PAGINAS_COM_SCRIPT = ['recepcao', 'triagem', 'medico', 'painel'];
 
 // Todo o JavaScript do front: arquivos .js e scripts inline dos HTML.
 function codigosJs() {
@@ -135,15 +135,17 @@ function dividirTernario(expr) {
 
 // Expressões que podem ir para o HTML sem escapeHtml: já escapadas, literais, ou
 // valores montados só com partes seguras. `idx+1` é número; `conteudo` já vem escapado
-// por linhaDetalhe (recepcao.html).
-const PERMITIDAS = new Set(['idx+1', 'conteudo']);
+// por linhaDetalhe e `botoesDaLinha(a)` escapa o id (recepcao.js).
+const PERMITIDAS = new Set(['idx+1', 'conteudo', 'botoesDaLinha(a)']);
+// Funções que devolvem HTML já escapado (seloManchester está em comum.js).
+const FUNCOES_QUE_ESCAPAM = /^(?:escapeHtml|seloManchester)\s*\(/;
 
 export function expressaoSegura(bruta) {
   let expr = bruta.trim();
   while (expr.startsWith('(') && nivelZero(expr).length === 0 && expr.endsWith(')')) expr = expr.slice(1, -1).trim();
   if (PERMITIDAS.has(expr.replace(/\s+/g, ''))) return true;
   if (/^(['"])(?:\\.|(?!\1).)*\1$/s.test(expr)) return true;
-  if (/^escapeHtml\s*\(/.test(expr) && nivelZero(expr).every((i) => i < expr.indexOf('('))) return true;
+  if (FUNCOES_QUE_ESCAPAM.test(expr) && nivelZero(expr).every((i) => i < expr.indexOf('('))) return true;
   if (expr.startsWith('`') && lerTemplate(expr, 0, []).fim === expr.length) {
     return lerTemplate(expr, 0, []).expressoes.every(expressaoSegura);
   }
@@ -236,13 +238,15 @@ test('todo id usado pelo script existe na página', () => {
     return todos.filter((id, i) => todos.indexOf(id) !== i);
   };
 
-  for (const arquivo of PAGINAS_COM_SCRIPT) {
+  for (const pagina of PAGINAS_COM_SCRIPT) {
+    const arquivo = `${pagina}/${pagina}.html`;
     const html = lerWeb(arquivo);
     const ids = idsDe(html);
-    const codigo = scriptsInline(html).join('\n');
+    const codigo = lerWeb(`${pagina}/${pagina}.js`);
     const usados = new Set([
       ...[...codigo.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]),
-      ...[...codigo.matchAll(/carregarProfissionais\([^,]+,\s*['"]([^'"]+)['"]\)/g)].map((m) => m[1])
+      ...[...codigo.matchAll(/mostrarProfissionalDaSessao\(\s*['"]([^'"]+)['"]\)/g)].map((m) => m[1]),
+      ...[...codigo.matchAll(/querySelector\(\s*'#([\w-]+)/g)].map((m) => m[1])
     ]);
     if (/confirmarModal\(/.test(codigo)) {
       for (const id of ['modal-bg', 'modal-title', 'modal-text', 'modal-cancel', 'modal-confirm']) usados.add(id);
@@ -270,6 +274,26 @@ test('todo id usado pelo script existe na página', () => {
     'o formulário de cadastro precisa do id "cadastro-form" (auth.js usa para saber que é cadastro)');
   assert.ok(!/id\s*=\s*["']cadastro-form["']/.test(lerWeb('auth/login.html')), 'o login não pode usar o id "cadastro-form"');
   assert.deepEqual(problemas, [], problemas.join('\n'));
+});
+
+test('HTML sem código inline: nenhum <script> com conteúdo, <style>, style="" ou on...=""', () => {
+  const problemas = [];
+  for (const arquivo of HTML) {
+    const html = lerWeb(arquivo);
+    if (scriptsInline(html).some((codigo) => codigo.trim())) problemas.push(`web/${arquivo}: <script> inline`);
+    if (/<style\b/i.test(html)) problemas.push(`web/${arquivo}: <style>`);
+    for (const m of html.matchAll(/\s(style|on[a-z]+)\s*=/gi)) {
+      problemas.push(`web/${arquivo}:${linhaDe(html, m.index)} atributo ${m[1]}=""`);
+    }
+  }
+  assert.deepEqual(problemas, [], problemas.join('\n'));
+});
+
+test('cada tela logada carrega comum.js e depois o próprio .js', () => {
+  for (const pagina of PAGINAS_COM_SCRIPT) {
+    const scripts = [...lerWeb(`${pagina}/${pagina}.html`).matchAll(/<script\s+src="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(scripts, ['../comum/comum.js', `./${pagina}.js`], `scripts de ${pagina}.html`);
+  }
 });
 
 test('tela do médico: "Medicações prescritas" é obrigatório para dar alta', () => {

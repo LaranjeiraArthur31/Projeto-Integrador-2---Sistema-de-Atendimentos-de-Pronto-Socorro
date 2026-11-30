@@ -7,8 +7,8 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { createApp } from '../../services/routes.js';
-import { PostgresRepository } from '../../services/repository.js';
+import { createApp } from '../../services/app.js';
+import { criarRepositorios } from '../../services/repositories/index.js';
 
 // Igual ao servidor: datas (DATE) chegam como texto "AAAA-MM-DD".
 pg.types.setTypeParser(1082, (value) => value);
@@ -103,7 +103,7 @@ export async function criarAmbiente(opcoes = {}) {
 
 // Sobe a API sobre um esquema já existente (o fechar() também apaga o esquema).
 export async function subirApi(esquema) {
-  const app = createApp(new PostgresRepository(esquema.pool));
+  const app = createApp(criarRepositorios(esquema.pool));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
