@@ -59,8 +59,8 @@ async function confirmarAtendimento(evento) {
   if (!buscarAtendimentoLocal(codigo)) return;
   try {
     guardarAtendimento(await apiRegistrarConsulta(codigo, lerConsulta()));
-  } catch (error) {
-    avisarErro('Não foi possível salvar', error);
+  } catch (erro) {
+    avisarErro('Não foi possível salvar', erro);
     return;
   }
   mostrar(detalhe, false);
@@ -91,8 +91,8 @@ formMedico.addEventListener('submit', confirmarAtendimento);
 window.addEventListener('DOMContentLoaded', async () => {
   try {
     await Promise.all([carregarAtendimentos(), mostrarProfissionalDaSessao('md-profissional')]);
-  } catch (error) {
-    console.error('Falha ao abrir o atendimento médico.', error);
+  } catch (erro) {
+    console.error('Falha ao abrir o atendimento médico.', erro);
     return;
   }
   renderMedico();

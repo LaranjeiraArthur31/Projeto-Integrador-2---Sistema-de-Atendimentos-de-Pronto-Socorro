@@ -71,8 +71,8 @@ async function concluirTriagem(evento) {
   if (!buscarAtendimentoLocal(codigo)) return;
   try {
     guardarAtendimento(await apiRegistrarTriagem(codigo, lerTriagem()));
-  } catch (error) {
-    avisarErro('Não foi possível salvar', error);
+  } catch (erro) {
+    avisarErro('Não foi possível salvar', erro);
     return;
   }
   mostrar(cardFormulario, false);
@@ -87,8 +87,8 @@ aoClicarAcao(corpoFila, { triar: abrirTriagem });
 window.addEventListener('DOMContentLoaded', async () => {
   try {
     await Promise.all([carregarAtendimentos(), mostrarProfissionalDaSessao('tri-profissional')]);
-  } catch (error) {
-    console.error('Falha ao abrir a triagem.', error);
+  } catch (erro) {
+    console.error('Falha ao abrir a triagem.', erro);
     return;
   }
   renderTriagem();

@@ -19,18 +19,18 @@ let atendimentos = [];
 // Único ponto que chama fetch: monta a URL, envia JSON e converte erro em exceção.
 // Em 401 (sessão expirada ou ausente) volta para o login.
 async function apiRequest(caminho, { method = 'GET', body } = {}) {
-  const response = await fetch(`${API_BASE_URL}${caminho}`, {
+  const resposta = await fetch(`${API_BASE_URL}${caminho}`, {
     method,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-  if (!response.ok) {
-    if (response.status === 401) window.location.replace(PAGINA_LOGIN);
-    const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.erro || `Falha na API (${response.status})`);
+  if (!resposta.ok) {
+    if (resposta.status === 401) window.location.replace(PAGINA_LOGIN);
+    const corpo = await resposta.json().catch(() => ({}));
+    throw new Error(corpo.erro || `Falha na API (${resposta.status})`);
   }
-  if (response.status === 204) return null;
-  return response.json();
+  if (resposta.status === 204) return null;
+  return resposta.json();
 }
 
 const caminhoAtendimento = (codigo) => `/atendimentos/${encodeURIComponent(codigo)}`;
@@ -44,8 +44,8 @@ async function apiLogout() {
 }
 
 async function apiListarAtendimentos() {
-  const payload = await apiRequest('/atendimentos');
-  return Array.isArray(payload.dados) ? payload.dados : [];
+  const corpo = await apiRequest('/atendimentos');
+  return Array.isArray(corpo.dados) ? corpo.dados : [];
 }
 
 // Recepção: o servidor grava o paciente (pelo CPF) e o atendimento numa transação.
@@ -118,8 +118,8 @@ async function sairDoSistema() {
   try {
     await apiLogout();
     window.location.replace(PAGINA_LOGIN);
-  } catch (error) {
-    toast(error.message, true);
+  } catch (erro) {
+    toast(erro.message, true);
   }
 }
 
@@ -130,9 +130,9 @@ async function carregarAtendimentos() {
     await sessao;
     atendimentos = await apiListarAtendimentos();
     return atendimentos;
-  } catch (error) {
-    avisarErro('Não foi possível carregar os atendimentos', error);
-    throw error;
+  } catch (erro) {
+    avisarErro('Não foi possível carregar os atendimentos', erro);
+    throw erro;
   }
 }
 
@@ -191,18 +191,18 @@ function seloManchester(cor) {
   return `<span class="manchester ${escapeHtml(cor)}">${escapeHtml(MANCHESTER_LABEL[cor])}</span>`;
 }
 
-function toast(msg, isErr = false) {
+function toast(texto, ehErro = false) {
   const t = document.getElementById('toast');
   if (!t) return;
-  t.textContent = msg;
-  t.className = 'toast show' + (isErr ? ' err' : '');
+  t.textContent = texto;
+  t.className = 'toast show' + (ehErro ? ' err' : '');
   setTimeout(() => { t.className = 'toast'; }, TEMPO_TOAST_MS);
 }
 
 // Mostra o erro ao usuário e registra no console (nenhum erro é engolido em silêncio).
-function avisarErro(contexto, error) {
-  toast(`${contexto}: ${error.message}`, true);
-  console.error(contexto, error);
+function avisarErro(contexto, erro) {
+  toast(`${contexto}: ${erro.message}`, true);
+  console.error(contexto, erro);
 }
 
 function confirmarModal(titulo, texto) {
@@ -252,14 +252,14 @@ function formatarData(iso) {
 }
 
 // Todo texto vindo do usuário passa por aqui antes de entrar em innerHTML.
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+function escapeHtml(valor) {
+  return String(valor ?? '').replace(/[&<>"']/g, (caractere) => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
     "'": '&#39;'
-  })[character]);
+  })[caractere]);
 }
 
 function atualizarRelogio() {
