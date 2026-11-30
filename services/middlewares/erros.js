@@ -13,6 +13,9 @@ function erroDeRestricao(erro) {
   if (erro.code === '23505' && erro.constraint === 'ux_profissional_cargo_registro') {
     return [409, 'Este registro no conselho (CRM/COREN) já está cadastrado para este cargo'];
   }
+  if (erro.code === '23505' && erro.constraint === 'paciente_cpf_key') {
+    return [409, 'Este CPF já está cadastrado para outro paciente'];
+  }
   if (erro.code === '23514' && erro.constraint === 'profissional_registro_obrigatorio_chk') {
     return [400, MSG_REGISTRO];
   }

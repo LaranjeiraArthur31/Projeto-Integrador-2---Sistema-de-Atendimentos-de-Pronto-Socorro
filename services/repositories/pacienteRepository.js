@@ -13,3 +13,13 @@ export async function salvarPacientePorCpf(cliente, paciente) {
   `, Object.values(paciente));
   return rows[0].id_paciente;
 }
+
+// Correção feita pela recepção: altera o cadastro já ligado ao atendimento, inclusive o CPF.
+// Se o novo CPF for de outro paciente, o UNIQUE do banco recusa a gravação.
+export async function atualizarPaciente(cliente, idPaciente, paciente) {
+  const colunas = Object.keys(paciente);
+  await cliente.query(`
+    UPDATE paciente SET ${colunas.map((coluna, i) => `${coluna} = $${i + 1}`).join(', ')}
+     WHERE id_paciente = $${colunas.length + 1}
+  `, [...Object.values(paciente), idPaciente]);
+}
