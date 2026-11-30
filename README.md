@@ -81,12 +81,47 @@ npm test
 
 Os testes usam um banco separado (`api_schema_test`), então os dados do sistema não são afetados. Os testes marcados como "todo" são melhorias que ainda não foram feitas.
 
+No Git Bash/Linux: `API_TEST_DB_PORT=5432 API_TEST_DB_PASSWORD=sua_senha npm test`.
+
 ## Organização das pastas
 
 ```
-database/   criação das tabelas e dados de exemplo
-scripts/    script do npm run setup
-services/   servidor, API e acesso ao banco
-web/        telas (login, recepção, triagem, painel e médico)
-tests/      testes automatizados
+database/            schema.sql (tabelas e restrições) e insert.sql (dados de exemplo)
+scripts/             setup.js (npm run setup)
+services/
+  server.js          liga o servidor (lê o .env e conecta no banco)
+  app.js             monta o Express: a ordem dos middlewares e das rotas
+  routes/            recebem a requisição e respondem (saude, auth, atendimentos, paginas)
+  repositories/      únicos arquivos que falam com o banco (SQL e transações)
+  middlewares/       sessão, permissão, segurança, limite de tentativas e erros
+  utils/             validações, regras do fluxo, senha, constantes e configuração do banco
+web/
+  comum/             comum.css e comum.js (sessão, chamadas à API, utilitários)
+  auth/              login.html, cadastro.html, auth.css, auth.js
+  recepcao/          recepcao.html, recepcao.css, recepcao.js
+  triagem/           triagem.html, triagem.css, triagem.js
+  medico/            medico.html, medico.css, medico.js
+  painel/            painel.html, painel.css, painel.js
+tests/               testes automatizados (node --test)
 ```
+
+Nas telas não há `<script>`, `<style>` nem `onclick` dentro do HTML: cada tela carrega `comum/comum.js` e depois o próprio `.js`.
+
+## Onde fica cada parte (exemplo: gerar um atendimento)
+
+| O quê | Onde |
+|---|---|
+| Botão "Gerar Atendimento" | `web/recepcao/recepcao.html` (`id="rec-submit"`, dentro de `form-recepcao`) |
+| Quem trata o envio do formulário | `web/recepcao/recepcao.js`, função `enviarFormulario` (chama `preventDefault` e depois a API) |
+| Onde o `fetch` é feito | `web/comum/comum.js`, função `apiRequest` (único `fetch` das telas logadas); `apiCriarAtendimento` faz `POST /atendimentos` |
+| Demais chamadas | `apiAlterarPaciente`, `apiRegistrarTriagem`, `apiRegistrarConsulta` (`PUT /atendimentos/:codigo`), `apiCancelarAtendimento` (`DELETE /atendimentos/:codigo`), `apiListarAtendimentos` (`GET /atendimentos`), `apiMe` (`GET /auth/me`), `apiLogout` (`POST /auth/logout`) |
+| Login e cadastro | `web/auth/auth.js` faz `POST /auth/login` e `POST /auth/cadastro` |
+| Arquivo do servidor que recebe a rota | `/atendimentos` em `services/routes/atendimentos.js`; `/auth/*` em `services/routes/auth.js`; `/health` em `services/routes/saude.js`; páginas em `services/routes/paginas.js` |
+| Quem fala com o banco | `services/repositories/` (`atendimentoRepository.js`, `pacienteRepository.js`, `profissionalRepository.js`); transação em `transacao.js` (`emTransacao`) |
+| Sessão (cookie e usuário logado) | `services/middlewares/sessao.js` |
+| Permissão por cargo | `services/middlewares/permissao.js` (`exigirLogin`, `permitirCargos`, `protegerPaginas`) |
+| Validações dos dados | `services/utils/validacoes.js`; regras do fluxo (recepção → triagem → médico) em `services/utils/regrasAtendimento.js` |
+| Tratamento de erros | `services/middlewares/erros.js` (todo erro vira `{ "erro": "mensagem" }` com o status certo) |
+| Restrições do banco | `database/schema.sql` (UNIQUE de CPF/e-mail/número, CHECK de sexo/cargo/status/Manchester, registro no conselho obrigatório, chaves estrangeiras com `ON DELETE RESTRICT`) |
+
+O `id_profissional` gravado em cada etapa sai sempre da sessão no servidor, nunca do formulário.
