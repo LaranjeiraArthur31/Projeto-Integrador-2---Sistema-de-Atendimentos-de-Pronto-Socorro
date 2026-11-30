@@ -11,8 +11,8 @@ test('senhas usam scrypt com salt e não aceitam hashes malformados', async () =
   assert.equal(await verifyPassword('incorreta', hash), false);
   assert.equal(await verifyPassword('teste', 'scrypt$invalido'), false);
   assert.equal(await verifyPassword(null, hash), false);
-  await assert.rejects(hashPassword('curta'), { code: 'INVALID_DATA' });
-  await assert.rejects(hashPassword('x'.repeat(129)), { code: 'INVALID_DATA' });
+  await assert.rejects(hashPassword('curta'), { status: 400 });
+  await assert.rejects(hashPassword('x'.repeat(129)), { status: 400 });
 });
 
 test('telas e API exigem sessão, restringem cargos e invalidam o logout', async () => {
