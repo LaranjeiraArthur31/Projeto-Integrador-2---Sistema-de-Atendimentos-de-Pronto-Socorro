@@ -30,13 +30,13 @@
   <div class="card">
     <h2>Selecionar paciente</h2>
     <div class="toolbar">
-      <select id="medico-select-atendimento" style="min-width:280px; max-width:100%; flex:1;">
+      <select id="medico-select-atendimento">
         <option value="">Selecione um paciente aguardando atendimento...</option>
       </select>
     </div>
 
-    <div id="medico-detalhe" style="display:none;">
-      <div class="grid" style="margin-bottom:16px;">
+    <div id="medico-detalhe" hidden>
+      <div class="grid detalhe-triagem">
         <div class="detail-row"><span>Nº Atendimento</span><span id="md-numero"></span></div>
         <div class="detail-row"><span>Paciente</span><span id="md-nome"></span></div>
         <div class="detail-row"><span>Data de nascimento</span><span id="md-nasc"></span></div>
@@ -56,11 +56,11 @@
           <label for="md-diagnostico">Diagnóstico</label>
           <textarea id="md-diagnostico" placeholder="Ex: Cefaleia tensional"></textarea>
         </div>
-        <div class="field full" style="margin-top:12px;">
+        <div class="field full espaco-acima">
           <label for="md-medicacoes">Medicações prescritas *</label>
           <textarea id="md-medicacoes" placeholder="Ex: Dipirona 1g EV, Soro fisiológico 500ml..." required></textarea>
         </div>
-        <div class="field full" style="margin-top:12px;">
+        <div class="field full espaco-acima">
           <label for="md-observacoes">Observações da consulta</label>
           <textarea id="md-observacoes" placeholder="Orientações, encaminhamentos..."></textarea>
         </div>
@@ -73,12 +73,12 @@
 
   <div class="card">
     <h2>Atendimentos confirmados</h2>
-    <div style="overflow-x:auto;">
+    <div class="tabela-rolagem">
       <table>
         <thead><tr><th>Nº Atendimento</th><th>Paciente</th><th>Classificação</th><th>Medicações</th></tr></thead>
         <tbody id="tabela-confirmados"></tbody>
       </table>
-      <div class="empty" id="confirmados-empty" style="display:none;">Nenhum atendimento confirmado ainda.</div>
+      <div class="empty" id="confirmados-empty" hidden>Nenhum atendimento confirmado ainda.</div>
     </div>
   </div>
 </main>
@@ -87,106 +87,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="../comum/comum.js"></script>
-<script>
-/* ============================================================
-   ATENDIMENTO MÉDICO — lógica específica desta página
-   ============================================================ */
-function renderMedico(){
-  const select = document.getElementById('medico-select-atendimento');
-  const filaAtual = select.value;
-  select.innerHTML = '<option value="">Selecione um paciente aguardando atendimento...</option>';
-
-  const fila = atendimentos
-    .filter(a=> a.status === 'aguardando-medico' && a.triagem)
-    .sort((x,y)=> MANCHESTER_ORDEM[x.triagem.classificacao] - MANCHESTER_ORDEM[y.triagem.classificacao]);
-
-  fila.forEach(a=>{
-    const opt = document.createElement('option');
-    opt.value = a.id;
-    opt.textContent = `${a.id} — ${a.nome} (${MANCHESTER_LABEL[a.triagem.classificacao]})`;
-    select.appendChild(opt);
-  });
-
-  if(fila.some(a=>a.id === filaAtual)){
-    select.value = filaAtual;
-  } else {
-    document.getElementById('medico-detalhe').style.display = 'none';
-  }
-
-  renderConfirmados();
-}
-
-document.getElementById('medico-select-atendimento').addEventListener('change', e=>{
-  const id = e.target.value;
-  const detalhe = document.getElementById('medico-detalhe');
-  if(!id){ detalhe.style.display = 'none'; return; }
-  const a = atendimentos.find(x=>x.id===id);
-  if(!a) return;
-
-  document.getElementById('md-numero').textContent = a.id;
-  document.getElementById('md-nome').textContent = a.nome;
-  document.getElementById('md-nasc').textContent = formatarData(a.nascimento) + ' (' + calcularIdade(a.nascimento) + ')';
-  document.getElementById('md-classificacao').innerHTML = `<span class="manchester ${escapeHtml(a.triagem.classificacao)}">${escapeHtml(MANCHESTER_LABEL[a.triagem.classificacao])}</span>`;
-  document.getElementById('md-vitais').textContent = `${a.triagem.pa} · ${a.triagem.temp}°C · ${a.triagem.bpm} bpm`;
-  document.getElementById('md-queixas').textContent = a.triagem.queixas;
-
-  document.getElementById('form-medico').reset();
-  detalhe.style.display = 'block';
-  detalhe.dataset.id = id;
-});
-
-document.getElementById('form-medico').addEventListener('submit', async e=>{
-  e.preventDefault();
-  const id = document.getElementById('medico-detalhe').dataset.id;
-  const a = atendimentos.find(x=>x.id===id);
-  if(!a) return;
-
-  a.medico = {
-    diagnostico: document.getElementById('md-diagnostico').value.trim(),
-    medicacoes: document.getElementById('md-medicacoes').value.trim(),
-    observacoes: document.getElementById('md-observacoes').value.trim(),
-    id_profissional: Number(document.getElementById('md-profissional').value)
-  };
-  a.status = 'confirmado';
-  try {
-    await salvarAtendimentos(atendimentos);
-  } catch (_error) {
-    return;
-  }
-
-  document.getElementById('medico-detalhe').style.display = 'none';
-  toast('Atendimento ' + id + ' confirmado.');
-  renderMedico();
-});
-
-function renderConfirmados(){
-  const confirmados = atendimentos.filter(a=>a.status==='confirmado' && a.triagem);
-  const tbody = document.getElementById('tabela-confirmados');
-  tbody.innerHTML = '';
-  document.getElementById('confirmados-empty').style.display = confirmados.length ? 'none' : 'block';
-  confirmados.forEach(a=>{
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(a.id)}</strong></td>
-      <td>${escapeHtml(a.nome)}</td>
-      <td><span class="manchester ${escapeHtml(a.triagem.classificacao)}">${escapeHtml(MANCHESTER_LABEL[a.triagem.classificacao])}</span></td>
-      <td>${escapeHtml(a.medico?.medicacoes)}</td>
-    `;
-    tbody.appendChild(tr);
-  });
-}
-
-window.addEventListener('DOMContentLoaded', async () => {
-  try {
-    await Promise.all([
-      carregarAtendimentos(),
-      carregarProfissionais('medico', 'md-profissional')
-    ]);
-  } catch (_error) {
-    return;
-  }
-  renderMedico();
-});
-</script>
+<script src="./medico.js"></script>
 </body>
 </html>

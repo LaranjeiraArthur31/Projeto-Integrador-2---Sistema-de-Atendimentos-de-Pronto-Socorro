@@ -1,4 +1,4 @@
-// Carrega os scripts das páginas (comum.js + script da página) num contexto vm,
+// Carrega os scripts das páginas (comum.js + <pagina>/<pagina>.js) num contexto vm,
 // com um document/window mínimos. Sem dependências externas.
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -24,6 +24,7 @@ class Elemento {
     this.value = '';
     this.className = '';
     this.disabled = false;
+    this.hidden = false;
     this.style = {};
     this.dataset = {};
     this.eventos = {};
@@ -86,9 +87,7 @@ export function carregarPagina(pagina, { agora } = {}) {
   vm.createContext(ctx);
   vm.runInContext(lerWeb('comum/comum.js'), ctx, { filename: 'web/comum/comum.js' });
   if (pagina) {
-    scriptsInline(lerWeb(`${pagina}/${pagina}.html`)).forEach((codigo, i) => {
-      vm.runInContext(codigo, ctx, { filename: `web/${pagina}/${pagina}.html (script ${i + 1})` });
-    });
+    vm.runInContext(lerWeb(`${pagina}/${pagina}.js`), ctx, { filename: `web/${pagina}/${pagina}.js` });
   }
   return {
     ctx,

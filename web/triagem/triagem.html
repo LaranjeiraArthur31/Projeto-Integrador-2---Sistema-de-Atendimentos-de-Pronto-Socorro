@@ -29,16 +29,16 @@
 
   <div class="card">
     <h2>Fila para triagem</h2>
-    <div style="overflow-x:auto;">
+    <div class="tabela-rolagem">
       <table id="tabela-triagem-fila">
         <thead><tr><th>Nº Atendimento</th><th>Paciente</th><th>Chegada</th><th>Ação</th></tr></thead>
         <tbody></tbody>
       </table>
-      <div class="empty" id="triagem-fila-empty" style="display:none;">Nenhum paciente aguardando triagem.</div>
+      <div class="empty" id="triagem-fila-empty" hidden>Nenhum paciente aguardando triagem.</div>
     </div>
   </div>
 
-  <div class="card" id="card-form-triagem" style="display:none;">
+  <div class="card" id="card-form-triagem" hidden>
     <h2>Registrar triagem — <span id="triagem-paciente-nome"></span></h2>
     <form id="form-triagem">
       <input type="hidden" id="triagem-atendimento-id">
@@ -97,12 +97,12 @@
 
   <div class="card">
     <h2>Triagens já realizadas</h2>
-    <div style="overflow-x:auto;">
+    <div class="tabela-rolagem">
       <table>
         <thead><tr><th>Nº Atendimento</th><th>Paciente</th><th>Classificação</th><th>Queixas</th></tr></thead>
         <tbody id="tabela-triagem-feitas"></tbody>
       </table>
-      <div class="empty" id="triagem-feitas-empty" style="display:none;">Nenhuma triagem concluída ainda.</div>
+      <div class="empty" id="triagem-feitas-empty" hidden>Nenhuma triagem concluída ainda.</div>
     </div>
   </div>
 </main>
@@ -111,92 +111,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="../comum/comum.js"></script>
-<script>
-/* ============================================================
-   TRIAGEM — lógica específica desta página
-   ============================================================ */
-function renderTriagem(){
-  const fila = atendimentos.filter(a=>a.status==='aguardando-triagem');
-  const tbody = document.querySelector('#tabela-triagem-fila tbody');
-  tbody.innerHTML = '';
-  document.getElementById('triagem-fila-empty').style.display = fila.length ? 'none' : 'block';
-  fila.forEach(a=>{
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(a.id)}</strong></td>
-      <td>${escapeHtml(a.nome)}</td>
-      <td>${escapeHtml(new Date(a.criadoEm).toLocaleString('pt-BR'))}</td>
-      <td><button class="btn btn-primary btn-sm" onclick="abrirTriagem('${escapeHtml(a.id)}')">Iniciar Triagem</button></td>
-    `;
-    tbody.appendChild(tr);
-  });
-
-  const feitas = atendimentos.filter(a=>a.triagem);
-  const tbody2 = document.getElementById('tabela-triagem-feitas');
-  tbody2.innerHTML = '';
-  document.getElementById('triagem-feitas-empty').style.display = feitas.length ? 'none' : 'block';
-  feitas.forEach(a=>{
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><strong>${escapeHtml(a.id)}</strong></td>
-      <td>${escapeHtml(a.nome)}</td>
-      <td><span class="manchester ${escapeHtml(a.triagem.classificacao)}">${escapeHtml(MANCHESTER_LABEL[a.triagem.classificacao])}</span></td>
-      <td>${escapeHtml(a.triagem.queixas)}</td>
-    `;
-    tbody2.appendChild(tr);
-  });
-}
-
-function abrirTriagem(id){
-  const a = atendimentos.find(x=>x.id===id);
-  if(!a) return;
-  document.getElementById('triagem-atendimento-id').value = id;
-  document.getElementById('triagem-paciente-nome').textContent = a.nome + ' (' + a.id + ')';
-  document.getElementById('card-form-triagem').style.display = 'block';
-  document.getElementById('form-triagem').reset();
-  document.getElementById('triagem-atendimento-id').value = id;
-  document.getElementById('card-form-triagem').scrollIntoView({behavior:'smooth', block:'center'});
-}
-
-document.getElementById('btn-cancelar-triagem').addEventListener('click', ()=>{
-  document.getElementById('card-form-triagem').style.display = 'none';
-});
-
-document.getElementById('form-triagem').addEventListener('submit', async e=>{
-  e.preventDefault();
-  const id = document.getElementById('triagem-atendimento-id').value;
-  const a = atendimentos.find(x=>x.id===id);
-  if(!a) return;
-  a.triagem = {
-    pa: document.getElementById('tri-pa').value.trim(),
-    temp: document.getElementById('tri-temp').value.trim(),
-    bpm: document.getElementById('tri-bpm').value.trim(),
-    queixas: document.getElementById('tri-queixas').value.trim(),
-    classificacao: document.getElementById('tri-classificacao').value,
-    id_profissional: Number(document.getElementById('tri-profissional').value)
-  };
-  a.status = 'aguardando-medico';
-  try {
-    await salvarAtendimentos(atendimentos);
-  } catch (_error) {
-    return;
-  }
-  document.getElementById('card-form-triagem').style.display = 'none';
-  renderTriagem();
-  toast('Triagem do atendimento ' + id + ' concluída.');
-});
-
-window.addEventListener('DOMContentLoaded', async () => {
-  try {
-    await Promise.all([
-      carregarAtendimentos(),
-      carregarProfissionais('enfermeiro', 'tri-profissional')
-    ]);
-  } catch (_error) {
-    return;
-  }
-  renderTriagem();
-});
-</script>
+<script src="./triagem.js"></script>
 </body>
 </html>

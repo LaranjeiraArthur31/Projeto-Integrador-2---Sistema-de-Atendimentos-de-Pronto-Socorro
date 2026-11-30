@@ -1,3 +1,11 @@
 @import url('./../comum/comum.css');
 
 /* Ajustes específicos da tela de Atendimento Médico. Use apenas as variáveis de cor de comum.css. */
+
+/* Seletor da fila ocupa a largura disponível. */
+#medico-select-atendimento{ min-width:280px; max-width:100%; flex:1; }
+
+/* Dados da triagem acima do formulário da consulta. */
+.detalhe-triagem{ margin-bottom:16px; }
+
+.espaco-acima{ margin-top:12px; }
