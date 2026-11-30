@@ -1,3 +1,6 @@
+// Login e cadastro de profissionais (as duas páginas usam este arquivo).
+// Não carrega comum.js: lá a sessão é exigida e um 401 mandaria de volta ao login,
+// por isso o fetch para /auth/login e /auth/cadastro fica aqui mesmo.
 const form = document.querySelector('form');
 const message = document.getElementById('mensagem');
 const registering = form.id === 'cadastro-form';
@@ -14,6 +17,7 @@ if (registering) {
 }
 
 form.addEventListener('submit', async (event) => {
+  // Impede o envio padrão do navegador (recarregar a página); quem envia é o fetch abaixo.
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form));
   message.className = 'auth-message';

@@ -130,10 +130,10 @@ test('painel: lista vazia mostra a mensagem de fila vazia', () => {
   pagina.definirAtendimentos([atendimento('AT0030', 'confirmado', 'verde', 0)]);
   pagina.executar('renderPainel()');
   assert.equal(pagina.elemento('painel-fila').children.length, 0);
-  assert.equal(pagina.elemento('painel-empty').style.display, 'block', 'a mensagem de fila vazia deveria aparecer');
+  assert.equal(pagina.elemento('painel-empty').hidden, false, 'a mensagem de fila vazia deveria aparecer');
   pagina.definirAtendimentos([atendimento('AT0031', 'aguardando-medico', 'verde', 0)]);
   pagina.executar('renderPainel()');
-  assert.equal(pagina.elemento('painel-empty').style.display, 'none', 'com paciente na fila a mensagem some');
+  assert.equal(pagina.elemento('painel-empty').hidden, true, 'com paciente na fila a mensagem some');
 });
 
 // ---------- Atendimentos sem triagem (dado antigo ou gravado fora do fluxo) ----------
@@ -153,7 +153,7 @@ test('painel: atendimentos sem triagem são ignorados em vez de quebrar a tela',
   const pagina = carregarPagina('painel');
   pagina.definirAtendimentos(SEM_TRIAGEM.slice(0, 2));
   pagina.executar('renderPainel()');
-  assert.equal(pagina.elemento('painel-empty').style.display, 'block', 'sem ninguém triado, a fila aparece vazia');
+  assert.equal(pagina.elemento('painel-empty').hidden, false, 'sem ninguém triado, a fila aparece vazia');
 });
 
 test('médico: fila e confirmados ignoram atendimentos sem triagem em vez de quebrar', () => {

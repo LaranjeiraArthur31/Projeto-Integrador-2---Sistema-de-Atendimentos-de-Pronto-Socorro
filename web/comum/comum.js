@@ -1,59 +1,31 @@
-/* ============================================================
-   COMUM.JS — estado, API e utilitários compartilhados
-   ============================================================ */
+// Código comum às telas logadas (recepção, triagem, médico e painel): sessão,
+// chamadas à API, constantes de exibição e utilitários. Carregado antes do script da página.
+
 const API_BASE_URL = window.location.origin;
+const PAGINA_LOGIN = '/auth/login.html';
+const PAGINA_PAINEL = '/painel/painel.html';
+const PAGINA_INICIAL_POR_CARGO = {
+  Recepcionista: '/recepcao/recepcao.html',
+  Enfermeiro: '/triagem/triagem.html',
+  Medico: '/medico/medico.html'
+};
+const TEMPO_TOAST_MS = 3500;
 
+// Lista de atendimentos exibida pela página (preenchida por carregarAtendimentos).
 let atendimentos = [];
-let persistedAtendimentos = new Map();
-const sessao = carregarSessao();
 
-async function carregarSessao() {
-  const payload = await apiRequest('/auth/me');
-  const user = payload.dados;
-  const home = {
-    Recepcionista: '/recepcao/recepcao.html',
-    Enfermeiro: '/triagem/triagem.html',
-    Medico: '/medico/medico.html'
-  }[user.cargo];
-  document.querySelectorAll('.sidebar nav a').forEach((link) => {
-    const path = new URL(link.href).pathname;
-    if (path !== home && path !== '/painel/painel.html') link.remove();
-  });
-  const sidebar = document.querySelector('.sidebar');
-  if (sidebar) {
-    const account = document.createElement('div');
-    account.className = 'conta';
-    const name = document.createElement('strong');
-    name.textContent = user.nome_completo;
-    const role = document.createElement('span');
-    role.textContent = user.cargo;
-    const logout = document.createElement('button');
-    logout.type = 'button';
-    logout.className = 'btn btn-secondary';
-    logout.textContent = 'Sair';
-    logout.addEventListener('click', async () => {
-      try {
-        await apiRequest('/auth/logout', { method: 'POST' });
-        window.location.replace('/auth/login.html');
-      } catch (error) { toast(error.message, true); }
-    });
-    account.append(name, role, logout);
-    sidebar.appendChild(account);
-  }
-  document.body.classList.add('autenticado');
-  return user;
-}
+/* ---------------- API ---------------- */
 
-async function apiRequest(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options.headers
-    }
+// Único ponto que chama fetch: monta a URL, envia JSON e converte erro em exceção.
+// Em 401 (sessão expirada ou ausente) volta para o login.
+async function apiRequest(caminho, { method = 'GET', body } = {}) {
+  const response = await fetch(`${API_BASE_URL}${caminho}`, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
   });
   if (!response.ok) {
-    if (response.status === 401) window.location.replace('/auth/login.html');
+    if (response.status === 401) window.location.replace(PAGINA_LOGIN);
     const payload = await response.json().catch(() => ({}));
     throw new Error(payload.erro || `Falha na API (${response.status})`);
   }
@@ -61,154 +33,226 @@ async function apiRequest(path, options = {}) {
   return response.json();
 }
 
+const caminhoAtendimento = (codigo) => `/atendimentos/${encodeURIComponent(codigo)}`;
+
+async function apiMe() {
+  return (await apiRequest('/auth/me')).dados;
+}
+
+async function apiLogout() {
+  await apiRequest('/auth/logout', { method: 'POST' });
+}
+
+async function apiListarAtendimentos() {
+  const payload = await apiRequest('/atendimentos');
+  return Array.isArray(payload.dados) ? payload.dados : [];
+}
+
+// Recepção: o servidor grava o paciente (pelo CPF) e o atendimento numa transação.
+async function apiCriarAtendimento(paciente) {
+  return (await apiRequest('/atendimentos', { method: 'POST', body: paciente })).dados;
+}
+
+async function apiAlterarPaciente(codigo, paciente) {
+  return (await apiRequest(caminhoAtendimento(codigo), { method: 'PUT', body: paciente })).dados;
+}
+
+// Enfermagem: a triagem sempre encaminha o paciente ao médico.
+async function apiRegistrarTriagem(codigo, triagem) {
+  const body = { status: 'aguardando-medico', triagem };
+  return (await apiRequest(caminhoAtendimento(codigo), { method: 'PUT', body })).dados;
+}
+
+// Médico: a consulta confirmada encerra o atendimento com alta.
+async function apiRegistrarConsulta(codigo, medico) {
+  const body = { status: 'confirmado', medico };
+  return (await apiRequest(caminhoAtendimento(codigo), { method: 'PUT', body })).dados;
+}
+
+async function apiCancelarAtendimento(codigo) {
+  await apiRequest(caminhoAtendimento(codigo), { method: 'DELETE' });
+}
+
+/* ---------------- Sessão ---------------- */
+
+// Busca o usuário logado assim que a página abre; as demais funções aguardam esta promessa.
+const sessao = carregarSessao();
+
+async function carregarSessao() {
+  const usuario = await apiMe();
+  filtrarMenu(usuario.cargo);
+  mostrarConta(usuario);
+  // Só agora a página aparece (o CSS esconde .app até a classe "autenticado").
+  document.body.classList.add('autenticado');
+  return usuario;
+}
+
+// Deixa no menu apenas a área do cargo e o painel (o servidor também bloqueia as outras).
+function filtrarMenu(cargo) {
+  const inicio = PAGINA_INICIAL_POR_CARGO[cargo];
+  document.querySelectorAll('.sidebar nav a').forEach((link) => {
+    const caminho = new URL(link.href).pathname;
+    if (caminho !== inicio && caminho !== PAGINA_PAINEL) link.remove();
+  });
+}
+
+function mostrarConta(usuario) {
+  const sidebar = document.querySelector('.sidebar');
+  if (!sidebar) return;
+  const conta = document.createElement('div');
+  conta.className = 'conta';
+  const nome = document.createElement('strong');
+  nome.textContent = usuario.nome_completo;
+  const cargo = document.createElement('span');
+  cargo.textContent = usuario.cargo;
+  const sair = document.createElement('button');
+  sair.type = 'button';
+  sair.className = 'btn btn-secondary';
+  sair.textContent = 'Sair';
+  sair.addEventListener('click', sairDoSistema);
+  conta.append(nome, cargo, sair);
+  sidebar.appendChild(conta);
+}
+
+async function sairDoSistema() {
+  try {
+    await apiLogout();
+    window.location.replace(PAGINA_LOGIN);
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+/* ---------------- Dados da página ---------------- */
+
 async function carregarAtendimentos() {
   try {
     await sessao;
-    const payload = await apiRequest('/atendimentos');
-    atendimentos = Array.isArray(payload.dados) ? payload.dados : [];
-    persistedAtendimentos = new Map(
-      atendimentos.map((item) => [item.id, JSON.stringify(item)])
-    );
+    atendimentos = await apiListarAtendimentos();
     return atendimentos;
   } catch (error) {
-    toast(`Não foi possível carregar os atendimentos: ${error.message}`, true);
-    console.error('Falha ao carregar atendimentos da API.', error);
+    avisarErro('Não foi possível carregar os atendimentos', error);
     throw error;
   }
 }
 
-async function carregarProfissionais(perfil, selectId) {
+// Troca na lista local o atendimento devolvido pela API (ou o inclui no topo, se for novo).
+function guardarAtendimento(atualizado) {
+  const indice = atendimentos.findIndex((a) => a.id === atualizado.id);
+  if (indice >= 0) atendimentos[indice] = atualizado;
+  else atendimentos.unshift(atualizado);
+}
+
+const buscarAtendimentoLocal = (id) => atendimentos.find((a) => a.id === id);
+
+// O select de profissional só exibe quem está logado: o servidor usa sempre o id da sessão.
+async function mostrarProfissionalDaSessao(selectId) {
   const select = document.getElementById(selectId);
-  const user = await sessao;
-  const profissionais = [user];
-  select.replaceChildren();
-  profissionais.forEach((profissional) => {
-    const option = document.createElement('option');
-    option.value = profissional.id_profissional;
-    option.textContent = `${profissional.nome_completo} — ${profissional.cargo}`;
-    select.appendChild(option);
-  });
-  select.value = String(user.id_profissional);
+  const usuario = await sessao;
+  const opcao = document.createElement('option');
+  opcao.value = usuario.id_profissional;
+  opcao.textContent = `${usuario.nome_completo} — ${usuario.cargo}`;
+  select.replaceChildren(opcao);
+  select.value = String(usuario.id_profissional);
   select.disabled = true;
-  if (profissionais.length === 0) {
-    select.disabled = true;
-    toast(`Cadastre um profissional ativo com perfil "${perfil}" para continuar.`, true);
-  }
-  return profissionais;
 }
 
-async function salvarAtendimentos(lista) {
-  if (!Array.isArray(lista)) throw new Error('Lista de atendimentos inválida');
-  const atual = new Set(lista.map((item) => item.id).filter(Boolean));
+/* ---------------- Constantes de exibição ---------------- */
 
-  try {
-    const user = await sessao;
-    for (const item of lista) {
-      const previous = item.id ? persistedAtendimentos.get(item.id) : null;
-      const serialized = JSON.stringify(item);
-      if (!previous) {
-        const fields = ['nome', 'cpf', 'rg', 'mae', 'pai', 'nascimento', 'sexo', 'telefone', 'endereco'];
-        const data = Object.fromEntries(fields.filter((field) => Object.hasOwn(item, field)).map((field) => [field, item[field]]));
-        const payload = await apiRequest('/atendimentos', {
-          method: 'POST',
-          body: JSON.stringify(data)
-        });
-        Object.assign(item, payload.dados);
-      } else if (previous !== serialized) {
-        const fields = user.cargo === 'Recepcionista'
-          ? ['nome', 'cpf', 'rg', 'mae', 'pai', 'nascimento', 'sexo', 'telefone', 'endereco']
-          : user.cargo === 'Enfermeiro' ? ['triagem', 'status'] : ['medico', 'status'];
-        const data = Object.fromEntries(fields.filter((field) => Object.hasOwn(item, field)).map((field) => [field, item[field]]));
-        const payload = await apiRequest(`/atendimentos/${encodeURIComponent(item.id)}`, {
-          method: 'PUT',
-          body: JSON.stringify(data)
-        });
-        Object.assign(item, payload.dados);
-      }
-      atual.add(item.id);
-      persistedAtendimentos.set(item.id, JSON.stringify(item));
-    }
-
-    for (const [id] of persistedAtendimentos) {
-      if (atual.has(id)) continue;
-      await apiRequest(`/atendimentos/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      persistedAtendimentos.delete(id);
-    }
-    atendimentos = lista;
-    return atendimentos;
-  } catch (error) {
-    toast(`Não foi possível salvar: ${error.message}`, true);
-    console.error('Falha ao salvar atendimentos na API.', error);
-    throw error;
-  }
-}
-
-function proximoNumero() {
-  return null;
-}
-
-const MANCHESTER_ORDEM = { vermelho:1, laranja:2, amarelo:3, verde:4, azul:5 };
+const MANCHESTER_ORDEM = { vermelho: 1, laranja: 2, amarelo: 3, verde: 4, azul: 5 };
 const MANCHESTER_LABEL = {
-  vermelho:'Vermelho', laranja:'Laranja', amarelo:'Amarelo', verde:'Verde', azul:'Azul'
+  vermelho: 'Vermelho', laranja: 'Laranja', amarelo: 'Amarelo', verde: 'Verde', azul: 'Azul'
 };
 const STATUS_LABEL = {
-  'aguardando-recepcao':'Aguardando Recepção',
-  'aguardando-triagem':'Aguardando Triagem',
-  'aguardando-medico':'Aguardando Médico',
-  'em-atendimento':'Em Atendimento',
-  'em-observacao':'Em Observação',
-  'confirmado':'Alta médica',
-  'cancelado':'Cancelado'
+  'aguardando-recepcao': 'Aguardando Recepção',
+  'aguardando-triagem': 'Aguardando Triagem',
+  'aguardando-medico': 'Aguardando Médico',
+  'em-atendimento': 'Em Atendimento',
+  'em-observacao': 'Em Observação',
+  'confirmado': 'Alta médica',
+  'cancelado': 'Cancelado'
 };
 
-function toast(msg, isErr=false){
-  const t = document.getElementById('toast');
-  if(!t) return;
-  t.textContent = msg;
-  t.className = 'toast show' + (isErr ? ' err' : '');
-  setTimeout(()=> t.className = 'toast', 3500);
+/* ---------------- Interface ---------------- */
+
+// Um único listener por tabela: o botão clicado diz a ação (data-acao) e o atendimento (data-id).
+function aoClicarAcao(container, acoes) {
+  container.addEventListener('click', (evento) => {
+    const botao = evento.target.closest('button[data-acao]');
+    if (botao && acoes[botao.dataset.acao]) acoes[botao.dataset.acao](botao.dataset.id);
+  });
 }
 
-function confirmarModal(titulo, texto){
-  return new Promise(resolve=>{
+function mostrar(elemento, visivel) {
+  elemento.hidden = !visivel;
+}
+
+function seloManchester(cor) {
+  return `<span class="manchester ${escapeHtml(cor)}">${escapeHtml(MANCHESTER_LABEL[cor])}</span>`;
+}
+
+function toast(msg, isErr = false) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  setTimeout(() => { t.className = 'toast'; }, TEMPO_TOAST_MS);
+}
+
+// Mostra o erro ao usuário e registra no console (nenhum erro é engolido em silêncio).
+function avisarErro(contexto, error) {
+  toast(`${contexto}: ${error.message}`, true);
+  console.error(contexto, error);
+}
+
+function confirmarModal(titulo, texto) {
+  return new Promise((resolve) => {
     const bg = document.getElementById('modal-bg');
+    const confirmar = document.getElementById('modal-confirm');
+    const cancelar = document.getElementById('modal-cancel');
     document.getElementById('modal-title').textContent = titulo;
     document.getElementById('modal-text').textContent = texto;
     const anterior = document.activeElement;
     bg.classList.add('show');
-    document.getElementById('modal-cancel').focus();
-    const onConfirm = ()=>{ cleanup(); resolve(true); };
-    const onCancel = ()=>{ cleanup(); resolve(false); };
-    const onKey = (e)=>{ if(e.key === 'Escape') onCancel(); };
-    function cleanup(){
+    cancelar.focus();
+    const aoConfirmar = () => { fechar(); resolve(true); };
+    const aoCancelar = () => { fechar(); resolve(false); };
+    const aoTeclar = (e) => { if (e.key === 'Escape') aoCancelar(); };
+    function fechar() {
       bg.classList.remove('show');
-      document.getElementById('modal-confirm').removeEventListener('click', onConfirm);
-      document.getElementById('modal-cancel').removeEventListener('click', onCancel);
-      document.removeEventListener('keydown', onKey);
-      if(anterior && anterior.focus) anterior.focus();
+      confirmar.removeEventListener('click', aoConfirmar);
+      cancelar.removeEventListener('click', aoCancelar);
+      document.removeEventListener('keydown', aoTeclar);
+      if (anterior && anterior.focus) anterior.focus();
     }
-    document.getElementById('modal-confirm').addEventListener('click', onConfirm);
-    document.getElementById('modal-cancel').addEventListener('click', onCancel);
-    document.addEventListener('keydown', onKey);
+    confirmar.addEventListener('click', aoConfirmar);
+    cancelar.addEventListener('click', aoCancelar);
+    document.addEventListener('keydown', aoTeclar);
   });
 }
 
-function calcularIdade(dataNasc){
-  if(!dataNasc) return '';
+/* ---------------- Formatação ---------------- */
+
+function calcularIdade(dataNasc) {
+  if (!dataNasc) return '';
+  // T00:00:00 = meia-noite local, para o fuso não mudar o dia.
   const nasc = new Date(dataNasc + 'T00:00:00');
   const hoje = new Date();
   let idade = hoje.getFullYear() - nasc.getFullYear();
   const m = hoje.getMonth() - nasc.getMonth();
-  if(m < 0 || (m === 0 && hoje.getDate() < nasc.getDate())) idade--;
+  if (m < 0 || (m === 0 && hoje.getDate() < nasc.getDate())) idade--;
   return idade + ' anos';
 }
-function formatarData(iso){
+
+// Lê só AAAA-MM-DD do texto, sem converter para Date (evita mudar o dia pelo fuso).
+function formatarData(iso) {
   if (!iso) return '-';
-  const [y,m,d] = iso.slice(0, 10).split('-');
+  const [y, m, d] = iso.slice(0, 10).split('-');
   return `${d}/${m}/${y}`;
 }
 
-function escapeHtml(value){
+// Todo texto vindo do usuário passa por aqui antes de entrar em innerHTML.
+function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;',
     '<': '&lt;',
@@ -218,13 +262,9 @@ function escapeHtml(value){
   })[character]);
 }
 
-function atualizarRelogio(){
+function atualizarRelogio() {
   const el = document.getElementById('relogio');
-  if(el) el.textContent = new Date().toLocaleString('pt-BR');
+  if (el) el.textContent = new Date().toLocaleString('pt-BR');
 }
 setInterval(atualizarRelogio, 1000);
 atualizarRelogio();
-
-window.carregarAtendimentos = carregarAtendimentos;
-window.carregarProfissionais = carregarProfissionais;
-window.salvarAtendimentos = salvarAtendimentos;

@@ -30,7 +30,7 @@
   <div class="card">
     <h2>Fila atual</h2>
     <div class="painel-fila" id="painel-fila"></div>
-    <div class="empty" id="painel-empty" style="display:none;">Nenhum paciente aguardando atendimento médico.</div>
+    <div class="empty" id="painel-empty" hidden>Nenhum paciente aguardando atendimento médico.</div>
   </div>
 </main>
 </div>
@@ -38,53 +38,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="../comum/comum.js"></script>
-<script>
-/* ============================================================
-   PAINEL DE ATENDIMENTO — lógica específica desta página
-   ============================================================ */
-function renderPainel(){
-  const fila = atendimentos
-    // Sem triagem não há cor nem queixa: o atendimento fica fora do painel em vez de quebrá-lo.
-    .filter(a=> a.triagem && (a.status === 'aguardando-medico' || a.status === 'em-atendimento'))
-    .sort((x,y)=>{
-      const ox = MANCHESTER_ORDEM[x.triagem.classificacao];
-      const oy = MANCHESTER_ORDEM[y.triagem.classificacao];
-      if(ox !== oy) return ox - oy;
-      return new Date(x.criadoEm) - new Date(y.criadoEm);
-    });
-
-  const cont = document.getElementById('painel-fila');
-  cont.innerHTML = '';
-  document.getElementById('painel-empty').style.display = fila.length ? 'none' : 'block';
-
-  fila.forEach((a, idx)=>{
-    const div = document.createElement('div');
-    div.className = 'painel-item ' + a.triagem.classificacao;
-    div.innerHTML = `
-      <div class="pi-pos" aria-label="Posição">${idx+1}º</div>
-      <div class="pi-num">${escapeHtml(a.id)}</div>
-      <div class="pi-info">
-        <div class="pi-nome">${escapeHtml(a.nome)}</div>
-        <div class="pi-sub">Nascimento: <strong>${escapeHtml(formatarData(a.nascimento))}</strong> (${escapeHtml(calcularIdade(a.nascimento))})</div>
-        <div class="pi-sub">Queixa: <strong>${escapeHtml(a.triagem.queixas)}</strong></div>
-      </div>
-      <div>
-        <span class="manchester ${escapeHtml(a.triagem.classificacao)}">${escapeHtml(MANCHESTER_LABEL[a.triagem.classificacao])}</span>
-        <span class="pi-status">${escapeHtml(STATUS_LABEL[a.status])}</span>
-      </div>
-    `;
-    cont.appendChild(div);
-  });
-}
-
-window.addEventListener('DOMContentLoaded', async () => {
-  await carregarAtendimentos();
-  renderPainel();
-  setInterval(async () => {
-    await carregarAtendimentos();
-    renderPainel();
-  }, 5000);
-});
-</script>
+<script src="./painel.js"></script>
 </body>
 </html>

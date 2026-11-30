@@ -1,3 +1,6 @@
 @import url('./../comum/comum.css');
 
 /* Ajustes específicos da tela de Recepção. Use apenas as variáveis de cor de comum.css. */
+
+/* Contador de atendimentos ao lado da busca. */
+.total{ font-size:13px; color: var(--texto-suave); }
