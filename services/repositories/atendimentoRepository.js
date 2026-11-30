@@ -2,7 +2,7 @@
 // grava mais de uma tabela roda dentro de emTransacao.
 import { randomBytes } from 'node:crypto';
 import { emTransacao } from './transacao.js';
-import { salvarPacientePorCpf } from './pacienteRepository.js';
+import { salvarPacientePorCpf, atualizarPaciente } from './pacienteRepository.js';
 import { idProfissionalAtivo } from './profissionalRepository.js';
 import { naoEncontrado } from '../utils/erros.js';
 import { STATUS_BANCO_PARA_TELA } from '../utils/constantes.js';
@@ -69,12 +69,12 @@ async function buscarPorId(executor, idAtendimento) {
 // ao mesmo tempo esperam uma pela outra, e a regra é conferida no dado já atualizado.
 async function travarAtendimento(cliente, codigo) {
   const { rows } = await cliente.query(
-    'SELECT id_atendimento FROM atendimento WHERE numero_atendimento = $1 FOR UPDATE', [codigo]
+    'SELECT id_atendimento, id_paciente FROM atendimento WHERE numero_atendimento = $1 FOR UPDATE', [codigo]
   );
   if (!rows.length) throw naoEncontrado('Atendimento não encontrado');
   const atendimento = await buscarPorId(cliente, rows[0].id_atendimento);
   garantirAlteravel(atendimento);
-  return atendimento;
+  return { ...atendimento, idPaciente: rows[0].id_paciente };
 }
 
 async function alterarStatus(cliente, idAtendimento, statusBanco) {
@@ -128,9 +128,8 @@ export function criarAtendimentoRepository(pool) {
       const atendimento = await travarAtendimento(cliente, codigo);
       const completo = { ...pacienteDaTela(atendimento), ...dados };
       const paciente = validarPaciente(pacienteParaColunas(completo), dados);
-      const idPaciente = await salvarPacientePorCpf(cliente, paciente);
-      await cliente.query('UPDATE atendimento SET id_paciente = $1 WHERE id_atendimento = $2',
-        [idPaciente, atendimento.dbId]);
+      // Edição altera o paciente deste atendimento (pelo id), nunca outro achado pelo CPF.
+      await atualizarPaciente(cliente, atendimento.idPaciente, paciente);
       return buscarPorId(cliente, atendimento.dbId);
     });
   }

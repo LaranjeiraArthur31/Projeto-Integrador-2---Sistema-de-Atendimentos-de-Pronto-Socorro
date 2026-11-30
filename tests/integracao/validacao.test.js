@@ -185,6 +185,45 @@ test('paciente: os CPFs dos dados de demonstração (insert.sql) passam na valid
   for (const { cpf } of todos.rows) assert.match(cpf, /^\d{3}\.\d{3}\.\d{3}-\d{2}$/, `CPF de demonstração fora do formato: ${cpf}`);
 });
 
+// ---------- Edição do CPF ----------
+
+// Paciente ligado a um atendimento, direto do banco.
+async function pacienteDoAtendimento(amb, codigo) {
+  const { rows } = await amb.query(
+    'SELECT p.* FROM atendimento a JOIN paciente p USING (id_paciente) WHERE a.numero_atendimento = $1', [codigo]
+  );
+  return rows[0];
+}
+
+test('edição: corrigir o CPF altera o mesmo paciente, sem criar outro cadastro', opcoes, async (t) => {
+  const amb = await ambienteDoTeste(t);
+  const recepcao = await amb.recepcao();
+  const { id } = await criarAtendimento(recepcao, { cpf: '123.123.123-12' });
+  const antes = await pacienteDoAtendimento(amb, id);
+  const total = await contar(amb, 'paciente');
+
+  const resposta = esperarStatus(await recepcao.put(`/atendimentos/${id}`, { cpf: '32132132132' }), 200);
+
+  assert.equal(resposta.dados.cpf, '321.321.321-32');
+  assert.equal((await pacienteDoAtendimento(amb, id)).id_paciente, antes.id_paciente);
+  assert.equal(await contar(amb, 'paciente'), total, 'não pode sobrar um cadastro com o CPF errado');
+});
+
+test('edição: CPF de outro paciente é recusado e nenhum cadastro muda', opcoes, async (t) => {
+  const amb = await ambienteDoTeste(t);
+  const recepcao = await amb.recepcao();
+  const maria = await criarAtendimento(recepcao, { nome: 'Maria Original', cpf: '111.222.333-44' });
+  const joao = await criarAtendimento(recepcao, { nome: 'João Original', cpf: '555.666.777-88' });
+  const cadastroMaria = await pacienteDoAtendimento(amb, maria.id);
+  const cadastroJoao = await pacienteDoAtendimento(amb, joao.id);
+
+  const resposta = esperarStatus(await recepcao.put(`/atendimentos/${joao.id}`, { cpf: '111.222.333-44' }), 409);
+
+  assert.equal(resposta.erro, 'Este CPF já está cadastrado para outro paciente');
+  assert.deepEqual(await pacienteDoAtendimento(amb, maria.id), cadastroMaria);
+  assert.deepEqual(await pacienteDoAtendimento(amb, joao.id), cadastroJoao);
+});
+
 // ---------- Triagem ----------
 
 async function triagem(amb, extra) {
