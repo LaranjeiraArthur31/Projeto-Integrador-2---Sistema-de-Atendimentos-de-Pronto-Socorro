@@ -236,7 +236,7 @@ td .btn + .btn{ margin-left:4px; }
 }
 .badge.aguardando-triagem{ background: var(--st-triagem-bg); color: var(--st-triagem-tx); }
 .badge.aguardando-medico{ background: var(--st-medico-bg); color: var(--st-medico-tx); }
-.badge.em-atendimento, .badge.em-observacao{ background: var(--st-atend-bg); color: var(--st-atend-tx); }
+.badge.em-atendimento{ background: var(--st-atend-bg); color: var(--st-atend-tx); }
 .badge.confirmado{ background: var(--st-alta-bg); color: var(--st-alta-tx); }
 .badge.cancelado{ background: var(--st-cancel-bg); color: var(--st-cancel-tx); }
 

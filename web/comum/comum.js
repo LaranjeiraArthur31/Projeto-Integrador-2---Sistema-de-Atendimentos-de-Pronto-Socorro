@@ -164,11 +164,9 @@ const MANCHESTER_LABEL = {
   vermelho: 'Vermelho', laranja: 'Laranja', amarelo: 'Amarelo', verde: 'Verde', azul: 'Azul'
 };
 const STATUS_LABEL = {
-  'aguardando-recepcao': 'Aguardando Recepção',
   'aguardando-triagem': 'Aguardando Triagem',
   'aguardando-medico': 'Aguardando Médico',
   'em-atendimento': 'Em Atendimento',
-  'em-observacao': 'Em Observação',
   'confirmado': 'Alta médica',
   'cancelado': 'Cancelado'
 };

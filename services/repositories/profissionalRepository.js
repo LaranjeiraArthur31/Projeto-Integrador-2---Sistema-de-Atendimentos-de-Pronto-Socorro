@@ -17,7 +17,7 @@ export function criarProfissionalRepository(pool) {
 
   // Devolve o profissional ativo com email e senha corretos, ou null.
   async function autenticar(email, senha) {
-    if (typeof email !== 'string' || typeof senha !== 'string' || senha.length > 128) return null;
+    if (typeof email !== 'string' || typeof senha !== 'string') return null;
     const { rows } = await pool.query(
       'SELECT id_profissional, senha FROM profissional WHERE LOWER(email) = $1 AND ativo = TRUE',
       [email.trim().toLowerCase()]
