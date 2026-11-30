@@ -168,26 +168,26 @@ test('painel: só aguardando médico e em atendimento, por cor (vermelho → azu
   const amb = await ambienteDoTeste(t);
   const [recepcao, enfermagem, medico] = [await amb.recepcao(), await amb.enfermagem(), await amb.medico()];
   const novos = {};
-  for (const [nome, cor] of [['vermelho2', 'vermelho'], ['laranja', 'laranja'], ['verde2', 'verde'], ['finalizado', 'vermelho'], ['cancelado', 'vermelho']]) {
+  for (const [nome, cor] of [['vermelhoNovo', 'vermelho'], ['laranja', 'laranja'], ['verdeNovo', 'verde'], ['finalizado', 'vermelho'], ['cancelado', 'vermelho']]) {
     const { id } = await criarAtendimento(recepcao, { nome });
     await triar(enfermagem, id, { classificacao: cor });
     novos[nome] = id;
   }
-  await atender(medico, novos.verde2, 'em-atendimento');
+  await atender(medico, novos.verdeNovo, 'em-atendimento');
   await atender(medico, novos.finalizado, 'confirmado');
   esperarStatus(await recepcao.delete(`/atendimentos/${novos.cancelado}`), 204);
   await criarAtendimento(recepcao, { nome: 'sem triagem' });
   // Horários de chegada fixos (minutos atrás), para a ordem dentro da cor ser determinística.
   const chegada = {
     AT0001: 110, AT0003: 70, AT0004: 50, AT0005: 25,
-    [novos.vermelho2]: 20, [novos.laranja]: 5, [novos.verde2]: 1
+    [novos.vermelhoNovo]: 20, [novos.laranja]: 5, [novos.verdeNovo]: 1
   };
   for (const [codigo, minutos] of Object.entries(chegada)) {
     await amb.query("UPDATE atendimento SET data_hora_chegada = CURRENT_TIMESTAMP - $1 * INTERVAL '1 minute' WHERE numero_atendimento = $2", [minutos, codigo]);
   }
   const lista = esperarStatus(await medico.get('/atendimentos'), 200).dados;
   const ordem = renderizarPainel(lista).map((item) => item.codigo);
-  assert.deepEqual(ordem, ['AT0005', novos.vermelho2, novos.laranja, 'AT0003', 'AT0001', novos.verde2, 'AT0004'],
+  assert.deepEqual(ordem, ['AT0005', novos.vermelhoNovo, novos.laranja, 'AT0003', 'AT0001', novos.verdeNovo, 'AT0004'],
     'ordem esperada: vermelhos (por chegada), laranja, amarelo, verdes (por chegada), azul');
 });
 

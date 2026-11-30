@@ -16,6 +16,7 @@ const CAMPOS_PACIENTE = ['nome', 'cpf', 'rg', 'mae', 'pai', 'nascimento', 'sexo'
 const OBRIGATORIOS_PACIENTE = ['nome_completo', 'cpf', 'rg', 'nome_mae', 'data_nascimento', 'sexo'];
 const CAMPOS_CADASTRO = ['nome_completo', 'cpf', 'cargo', 'registro_conselho', 'especialidade', 'email', 'senha'];
 const OBRIGATORIOS_CADASTRO = ['nome_completo', 'cpf', 'cargo', 'email', 'senha'];
+const CAMPOS_DE_NOME = ['nome_completo', 'nome_mae', 'nome_pai'];
 
 // Campos do corpo do PUT/POST /atendimentos que cada cargo pode enviar.
 const CAMPOS_POR_CARGO = {
@@ -43,6 +44,12 @@ function exigirCampos(dados, obrigatorios) {
 
 function exigirOpcao(campo, valor, opcoes) {
   if (!opcoes.includes(valor)) throw dadosInvalidos(`Valor inválido para ${campo}`);
+}
+
+// Nome de pessoa não tem número. /\d/ quer dizer "qualquer dígito de 0 a 9".
+function recusarNumerosEmNomes(dados) {
+  const invalido = CAMPOS_DE_NOME.find((campo) => /\d/.test(dados[campo] ?? ''));
+  if (invalido) throw dadosInvalidos(`Valor inválido para ${invalido}: nome não pode ter números`);
 }
 
 // ---------- Paciente ----------
@@ -96,6 +103,7 @@ export function pacienteParaColunas(dados) {
 export function validarPaciente(paciente, enviados) {
   exigirTexto(paciente);
   exigirCampos(paciente, OBRIGATORIOS_PACIENTE);
+  recusarNumerosEmNomes(paciente);
   exigirOpcao('sexo', paciente.sexo, ['M', 'F']);
   if (Object.hasOwn(enviados, 'nascimento')) validarNascimento(paciente.data_nascimento);
   if (!Object.hasOwn(enviados, 'cpf')) return paciente;
@@ -199,6 +207,7 @@ export function validarCadastroProfissional(corpo) {
     .map((campo) => [campo, corpo[campo]]));
   exigirTexto(dados);
   exigirCampos(dados, OBRIGATORIOS_CADASTRO);
+  recusarNumerosEmNomes(dados);
   exigirOpcao('cargo', dados.cargo, CARGOS);
   dados.cpf = normalizarCpf(dados.cpf);
   if (Object.hasOwn(dados, 'registro_conselho')) dados.registro_conselho = normalizarRegistro(dados.registro_conselho);

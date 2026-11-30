@@ -22,9 +22,9 @@ test('injeção de SQL nos campos de texto é gravada como texto comum', opcoes,
   const [recepcao, enfermagem] = [await amb.recepcao(), await amb.enfermagem()];
   const ataques = [
     "Robert'); DROP TABLE paciente;--",
-    "' OR '1'='1",
+    "' OR 'a'='a",
     "x'; UPDATE profissional SET cargo='Medico';--",
-    '1; DELETE FROM atendimento'
+    'x; DELETE FROM atendimento'
   ];
   for (const ataque of ataques) {
     const criado = await criarAtendimento(recepcao, { nome: ataque, mae: ataque, endereco: ataque });
@@ -73,7 +73,7 @@ test('injeção de SQL no login não autentica', opcoes, async (t) => {
 test('XSS: a API devolve os textos como dados JSON, sem interpretar', opcoes, async (t) => {
   const amb = await ambienteDoTeste(t);
   const [recepcao, enfermagem] = [await amb.recepcao(), await amb.enfermagem()];
-  const script = '<script>alert(1)</script>';
+  const script = '<script>alert("x")</script>';
   const imagem = '<img src=x onerror="alert(document.cookie)">';
   const criado = await criarAtendimento(recepcao, { nome: script, endereco: imagem });
   await triar(enfermagem, criado.id, { queixas: imagem });

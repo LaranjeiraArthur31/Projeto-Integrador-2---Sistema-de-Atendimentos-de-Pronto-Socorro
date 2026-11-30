@@ -148,6 +148,17 @@ test('paciente: número em campo de texto é recusado', opcoes, async (t) => {
   assert.equal(await contar(amb, 'atendimento'), 6, 'nenhum atendimento deveria ter sido criado');
 });
 
+test('paciente: nome com número é recusado; apóstrofo e hífen são aceitos', opcoes, async (t) => {
+  const amb = await ambienteDoTeste(t);
+  const recepcao = await amb.recepcao();
+  for (const campo of ['nome', 'mae', 'pai']) {
+    esperarStatus(await recepcao.post('/atendimentos', dadosPaciente({ [campo]: 'Maria 2' })), 400, `${campo} com número`);
+  }
+  esperarStatus(await recepcao.put('/atendimentos/AT0001', { nome: 'João 2' }), 400, 'edição com número no nome');
+  assert.equal(await contar(amb, 'atendimento'), 6, 'nenhum atendimento deveria ter sido criado');
+  esperarStatus(await recepcao.post('/atendimentos', dadosPaciente({ nome: "Ana-Clara D'Ávila" })), 201, 'apóstrofo e hífen');
+});
+
 const MSG_CPF = 'CPF inválido: informe 11 dígitos, com ou sem máscara (ex.: 123.456.789-00)';
 
 test('paciente: CPF fora do formato de 11 dígitos é recusado com mensagem clara', opcoes, async (t) => {
