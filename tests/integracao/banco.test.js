@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { access, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  SEM_BANCO, ambienteDoTeste, contar, criarAtendimento, criarEsquema, esperarStatus, lerSql, subirApi
+  SEM_BANCO, ambienteDoTeste, contar, criarAtendimento, criarEsquema, dadosPaciente, esperarStatus, lerSql, subirApi
 } from '../helpers/ambiente.js';
 import { RAIZ, envDoBanco, executar } from '../helpers/processo.js';
+import { criarRepositorios } from '../../services/repositories/index.js';
 
 const opcoes = { skip: SEM_BANCO };
 const TABELAS = { paciente: 6, profissional: 3, atendimento: 6, triagem: 5, atendimento_medico: 1 };
@@ -153,4 +154,14 @@ test('npm run setup pode rodar duas vezes no mesmo banco sem duplicar dados', { 
   }
   removido = true;
   await conferirProximoNumero(esquema, 'após o setup rodar 2 vezes');
+});
+
+test('repositório: sem o id do profissional da sessão nada é gravado', opcoes, async (t) => {
+  const amb = await ambienteDoTeste(t);
+  const repositorio = criarRepositorios(amb.pool);
+  const total = await contar(amb, 'atendimento');
+
+  await assert.rejects(repositorio.criarAtendimento(dadosPaciente(), undefined), { status: 400 });
+
+  assert.equal(await contar(amb, 'atendimento'), total, 'não pode escolher um recepcionista sozinho');
 });
