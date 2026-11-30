@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../services/app.js';
 import { criarRepositorios } from '../services/repositories/index.js';
 import { emTransacao } from '../services/repositories/transacao.js';
+import { dadosInvalidos, proibido } from '../services/utils/erros.js';
 
 async function withServer(app, callback) {
   const server = app.listen(0);
@@ -163,19 +164,19 @@ test('falhas em transações executam rollback e liberam a conexão', async () =
       release: () => events.push('RELEASE')
     })
   };
-  const falha = Object.assign(new Error('Dados inválidos'), { code: 'INVALID_DATA' });
+  const falha = dadosInvalidos('Dados inválidos');
   await assert.rejects(emTransacao(pool, async (cliente) => {
     await cliente.query('INSERT INTO paciente DEFAULT VALUES');
     throw falha;
-  }), { code: 'INVALID_DATA' });
+  }), (erro) => erro === falha);
   assert.deepEqual(events, ['BEGIN', 'INSERT INTO paciente DEFAULT VALUES', 'ROLLBACK', 'RELEASE']);
 
   // Dado inválido é recusado antes mesmo de abrir a transação.
   const repository = criarRepositorios({ connect: async () => { throw new Error('não deveria conectar'); } });
-  await assert.rejects(repository.criarAtendimento({ nome: 'Incompleto' }, 1), { code: 'INVALID_DATA' });
+  await assert.rejects(repository.criarAtendimento({ nome: 'Incompleto' }, 1), { status: 400 });
 });
 
-test('API traduz erros PostgreSQL e não expõe rotas genéricas de tabela', async () => {
+test('API traduz erros do banco e da aplicação e não expõe rotas genéricas de tabela', async () => {
   const repository = makeRepository();
   const app = createApp(repository);
   await withServer(app, async (baseUrl) => {
@@ -184,18 +185,20 @@ test('API traduz erros PostgreSQL e não expõe rotas genéricas de tabela', asy
       assert.equal((await fetch(`${baseUrl}/${resource}`)).status, 404, resource);
       assert.equal((await fetch(`${baseUrl}/${resource}/999`)).status, 404, resource);
     }
-    for (const [code, status] of [
-      ['23505', 409], ['23503', 409], ['23001', 409], ['23502', 400],
-      ['23514', 400], ['22P02', 400], ['22007', 400],
-      ['22001', 400], ['INVALID_DATA', 400]
+    const doPostgres = (code) => Object.assign(new Error('Falha do banco'), { code });
+    for (const [erro, status] of [
+      [doPostgres('23505'), 409], [doPostgres('23503'), 409], [doPostgres('23001'), 409],
+      [doPostgres('23502'), 400], [doPostgres('23514'), 400], [doPostgres('22P02'), 400],
+      [doPostgres('22007'), 400], [doPostgres('22001'), 400],
+      [dadosInvalidos('Dados inválidos'), 400], [proibido('Sem acesso'), 403]
     ]) {
-      repository.criarAtendimento = async () => { throw Object.assign(new Error('Dados inválidos'), { code }); };
+      repository.criarAtendimento = async () => { throw erro; };
       const response = await fetch(`${baseUrl}/atendimentos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}'
       });
-      assert.equal(response.status, status, code);
+      assert.equal(response.status, status, erro.code || erro.message);
       assert.equal(typeof (await response.json()).erro, 'string');
     }
   });
@@ -214,7 +217,7 @@ test('cancelamento é bloqueado para atendimentos finalizados e 404 para inexist
   });
   assert.equal(await repository.cancelarAtendimento('AT0002'), true);
   assert.equal(await repository.cancelarAtendimento('AT9999'), false);
-  await assert.rejects(repository.cancelarAtendimento('AT0001'), { code: 'INVALID_DATA' });
+  await assert.rejects(repository.cancelarAtendimento('AT0001'), { status: 400 });
 });
 
 test('triagem aceita temperatura com vírgula e rejeita valor inválido com mensagem clara', async () => {
@@ -243,6 +246,6 @@ test('triagem aceita temperatura com vírgula e rejeita valor inválido com mens
     repository.registrarTriagem(
       'AT0005', { status: 'aguardando-medico', triagem: { ...triagem, temp: '36,5°' } }, 2
     ),
-    { code: 'INVALID_DATA', message: /Temperatura inválida/ }
+    { status: 400, message: /Temperatura inválida/ }
   );
 });

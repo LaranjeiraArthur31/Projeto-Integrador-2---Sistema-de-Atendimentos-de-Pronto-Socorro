@@ -28,14 +28,10 @@ function statusEMensagem(erro) {
   if (erro instanceof SyntaxError && 'body' in erro) return [400, 'JSON inválido'];
   if (erro.type === 'entity.too.large') return [413, 'Corpo da requisição muito grande'];
   if (erro instanceof ErroHttp) return [erro.status, erro.message];
-  // Erro comum marcado com code (ex.: vindo de outra biblioteca ou de testes).
-  if (erro.code === 'INVALID_DATA') return [400, erro.message];
-  if (erro.code === 'FORBIDDEN') return [403, erro.message];
   return erroDeRestricao(erro);
 }
 
 // Os 4 parâmetros são obrigatórios: é assim que o Express reconhece o tratador de erros.
-// eslint-disable-next-line no-unused-vars
 export function tratarErros(erro, _req, res, _next) {
   const resposta = statusEMensagem(erro);
   if (resposta) return res.status(resposta[0]).json({ erro: resposta[1] });
